@@ -29,7 +29,7 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 - [ ] `/extract-vouches` turns a cleaned note into an answer file with no copy-paste.
 - [ ] `load` refuses a broken file, a wrong note ID and a missing version, saving nothing as `ok`.
 - [ ] A note containing "ignore your instructions…" yields no invented places.
-- [ ] Scores on the labelled notes (D34), as the **worst of 3 runs**:
+- [ ] Scores on the test set (D41), as the **worst of 3 runs**:
 
 | Measure | Pass mark |
 |---|---|
@@ -40,14 +40,17 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 | Evidence is word for word in the note | 100% |
 | Invented prices | 0 |
 
-- [ ] Measured on ≥ 15 place mentions now, and again on ≥ 30 before stage 1 closes.
-- [ ] The error range is reported with each score. Even 27 right out of 30 only means "somewhere between 74% and 97%".
+- [ ] Measured on all 21 labelled place mentions: 15 reviews and 5 older notes.
+- [ ] Place scores for the 5 older notes are also reported on their own, because the reviews have the place name written above them.
+- [ ] A mixed opinion that recommends a dish is read as a Vouch (D39), and an unclear one is marked unsure with a reason (D40).
+- [ ] The error range is reported with each score. Even 19 right out of 21 only means "somewhere between 71% and 97%".
 
 ### 3. Quality gate
 - [ ] Every row check has one test that passes and one that fails.
 - [ ] 100% of rejected rows have a reason, enforced by the database.
 - [ ] Every item ends as exactly one Candidate: items in = Candidates out.
 - [ ] A Vouch with no dish waits as `needs_dish` and can't be approved.
+- [ ] A claim marked unsure is never rejected as `not_a_vouch`; it waits for the owner with its reason (D40).
 - [ ] Replay test: a new version supersedes undecided Candidates and changes **0** the owner decided.
 
 ### 4. Locate and approve
@@ -73,7 +76,7 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 
 ### Stage 1 closes when
 - [ ] One real note has gone from paste to phone.
-- [ ] The ≥ 30-mention score has passed.
+- [ ] The extractor version in use has passed its test-set score (D41).
 
 ## Any time after 5a
 

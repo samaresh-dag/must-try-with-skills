@@ -73,9 +73,11 @@ The owner sees the "after" text and confirms it. Only that version is saved (D20
   "items": [
     {"person": "PERSON_1", "place": "Asha Tiffins", "area": "Brookefield",
      "stance": "vouch", "dishes": ["Pudi dosa"], "price_inr": 60, "price_kind": "dish",
+     "unsure": false, "unsure_reason": null,
      "evidence": "pudi dosa ₹60, worth the walk"},
     {"person": "PERSON_2", "place": "Asha Tiffins", "area": "Brookefield",
      "stance": "vouch", "dishes": ["Pudi dosa"], "price_inr": null, "price_kind": null,
+     "unsure": false, "unsure_reason": null,
      "evidence": "agreed, that pudi dosa!"}
   ]
 }
@@ -122,11 +124,18 @@ A decision the owner made is never overwritten by the pipeline.
 | Date of the Vouch | NULL | "date unknown", never today's date |
 | Who said it | One unnamed Voucher per source | Counted as 1 per source (D35) |
 
+### Mixed or unclear opinions (D39, D40)
+
+| The text says | What happens |
+|---|---|
+| "Order the meals, avoid the biryani" | It recommends a dish, so it's a Vouch for the meals |
+| Something Claude can't call either way | Marked unsure with a reason, and the owner decides |
+
 ### Criticism (D12)
 
 A claim that a place isn't worth it is **not** a Vouch.
 - **The place is a live Spot:** it's saved privately as a reason to re-check.
-- **The place is unknown to us:** the Candidate is rejected as `not_a_vouch`.
+- **The place is unknown to us:** the Candidate is rejected as `not_a_vouch`, unless Claude marked it unsure.
 
 The public never sees it.
 
@@ -147,7 +156,7 @@ The public never sees it.
 | Evidence appears word for word in the note | `evidence_not_found` |
 | The person, when given, exists in the note | `unknown_person` |
 | Price is within the configured range, when given | `price_out_of_range` |
-| Stance is a Vouch, or Criticism of a live Spot | `not_a_vouch` |
+| Stance is a Vouch, or Criticism of a live Spot | `not_a_vouch`; an unsure claim skips this check and waits for the owner (D40) |
 | At least one dish | Not rejected: waits as `needs_dish` (D22) |
 
 At Approval, the pin must also be inside the Bengaluru region.
@@ -292,7 +301,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 | Risk | Plan |
 |---|---|
-| Claude hasn't been measured on our notes | It must pass the labelled set in module 2 before real use |
+| The real extraction skill hasn't been measured | A blind test with simple instructions matched the owner on 12 of 15 stances and 19 of 20 dishes; the skill must pass the test set (D41) in module 2 before real use |
 | Claude may answer differently each time | Save every answer; run the labelled set 3 times and report the spread |
 | The skill can't be sure which model is running | Module 2 checks whether the skill can fix the model; otherwise the owner confirms it at `load` |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |

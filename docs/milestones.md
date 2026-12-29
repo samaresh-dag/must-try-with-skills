@@ -35,7 +35,7 @@ agree the quality bar → build → test → second-AI review → fix
 
 Module 1 also sets up the project: Python tooling, the test database and CI.
 
-**Exit:** a real note goes from paste to phone, and the extraction score has passed on at least 30 place mentions.
+**Exit:** a real note goes from paste to phone, and the extractor version in use has passed its test-set score (D41).
 
 ## 5b: make it beautiful
 
@@ -60,8 +60,8 @@ It can be built any time after 5a, so it never holds up the data modules (D37).
 
 | Who | What | Why |
 |---|---|---|
-| Owner | Collect real notes about Whitefield places | They feed both the 20 Spots and the labelled test set |
-| Owner | Label the test notes by hand | Module 2 needs at least 15 place mentions |
+| Owner | Collect real notes about Whitefield places | They feed the first 20 Spots |
+| Owner | Label the test set by hand | **Done 2026-12-30:** 21 place mentions (D41) |
 | Owner + UI/UX lead | Prepare 3 design directions, starting from 2 or 3 Awwwards sites the owner loves | 5b needs one chosen; can happen during modules 1–4 |
 | Owner | Create a free Supabase project | First needed when module 1 goes beyond the test database |
 

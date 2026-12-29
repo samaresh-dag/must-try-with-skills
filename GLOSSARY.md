@@ -13,7 +13,7 @@ A dish worth ordering at one particular **Spot**. The same dish at another branc
 _Avoid_: Popular item, menu item
 
 **Vouch**:
-One person's claim, from one source, that one place is worth trying. A Vouch alone never makes a place public.
+One person's claim, from one source, that one place is worth trying. Recommending at least one dish there is enough, even if the rest of the opinion is mixed. A Vouch alone never makes a place public.
 _Avoid_: Review, rating, mention, recommendation
 
 **Criticism**:
