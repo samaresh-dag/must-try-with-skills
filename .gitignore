@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+credentials*.json
+service-account*.json
+.claude/settings.local.json
+
+# Data dumps
+data/
+*.osm.pbf
+*.dump
+*.sql.gz
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

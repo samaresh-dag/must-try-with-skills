@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "visual-explainer-marketplace": {
+      "source": {
+        "source": "github",
+        "repo": "nicobailon/visual-explainer"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "visual-explainer@visual-explainer-marketplace": true
+  }
+}
