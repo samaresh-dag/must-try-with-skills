@@ -16,11 +16,15 @@ data/
 *.sql.gz
 
 # Notes, Claude's answers and backups: real people's words, never public
-/notes/
-/answers/
-/backups/
-/*.txt
-/*.sql
+notes/
+answers/
+backups/
+*.txt
+note*.md
+note*.json
+answer*.json
+*.sql
+!supabase/migrations/*.sql
 
 # OS / editors
 .DS_Store

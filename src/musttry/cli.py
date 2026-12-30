@@ -54,10 +54,17 @@ def connect() -> psycopg.Connection:
     if not url:
         raise MusttryError("MUSTTRY_DATABASE_URL isn't set; see the README")
     try:
-        return psycopg.connect(url, autocommit=True, connect_timeout=10)
+        conn = psycopg.connect(url, autocommit=True, connect_timeout=10)
     except psycopg.Error:
         # The driver's own message can repeat parts of the connection string.
         raise MusttryError("can't reach the database; is it running?") from None
+    try:
+        # Postgres writes a refused row, note text included, to its own log. Stop that here.
+        conn.execute("set log_min_messages = fatal")
+    except psycopg.Error:
+        conn.close()
+        raise MusttryError("can't stop the database from logging note text") from None
+    return conn
 
 
 def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:

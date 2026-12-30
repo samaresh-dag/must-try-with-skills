@@ -3,12 +3,12 @@
 import signal
 import subprocess
 import time
+import uuid
 
 import psycopg
 import pytest
+from samples import LINK, TEXT
 
-LINK = "https://blog.example/tiffins"
-TEXT = "Asha Tiffins in Brookefield, pudi dosa ₹60, worth the walk"
 RUNS = (
     "select command, status, counts, error_message from musttry.pipeline_runs order by started_at"
 )
@@ -160,3 +160,35 @@ def test_missing_tables_say_how_to_create_them(musttry, database_url, args):
 
     assert result.returncode == 1
     assert "supabase migration up" in result.stderr
+
+
+def test_a_refused_note_is_not_quoted_in_the_database_server_log(musttry, note, database_url):
+    ours, control = f"ours-{uuid.uuid4().hex}", f"control-{uuid.uuid4().hex}"
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        conn.execute(
+            "alter table musttry.raw_notes add constraint broken check (length(cleaned_text) < 5)"
+        )
+        assert musttry("ingest", note(ours), "--source", LINK).returncode == 1
+        # The same refusal on an ordinary connection, to prove that this log would show it.
+        with pytest.raises(psycopg.errors.CheckViolation):
+            conn.execute(
+                """
+                insert into musttry.raw_notes
+                    (source_type, source_id, content_hash, cleaned_text, run_id)
+                values ('web', 'x', repeat('0', 64), %s, gen_random_uuid())
+                """,
+                (control,),
+            )
+    log = ""
+    deadline = time.monotonic() + 10
+    while control not in log and time.monotonic() < deadline:
+        shown = subprocess.run(
+            ["docker", "logs", "--since", "2m", "supabase_db_mustTry"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        log = shown.stdout + shown.stderr
+
+    assert control in log
+    assert ours not in log

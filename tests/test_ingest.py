@@ -2,9 +2,7 @@
 
 import psycopg
 import pytest
-
-LINK = "https://blog.example/tiffins"
-TEXT = "Asha Tiffins in Brookefield, pudi dosa ₹60, worth the walk"
+from samples import LINK, TEXT
 
 
 def test_a_note_is_saved_with_its_source_link(musttry, note, query):
@@ -77,6 +75,11 @@ def test_two_ways_of_typing_an_accent_are_the_same_text(musttry, note, query):
         ("https://www.youtube.com/watch?v=abc&si=XYZ", "https://www.youtube.com/watch?v=abc"),
         ("https://blog.example/p?si=7", "https://blog.example/p?si=7"),
         ("https://blog.example/p?msclkid=a&gbraid=b&wbraid=c", "https://blog.example/p"),
+        (
+            "https://www.google.com/maps/place/x?entry=ttu&g_ep=abc",
+            "https://www.google.com/maps/place/x",
+        ),
+        ("https://blog.example/p?entry=7", "https://blog.example/p?entry=7"),
         ("http://[::1]:80/p", "http://[::1]/p"),
         ("https://blog.example:443/p", "https://blog.example/p"),
         ("https://blog.example", "https://blog.example/"),

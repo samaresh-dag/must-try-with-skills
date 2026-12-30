@@ -3,9 +3,7 @@
 import uuid
 
 import psycopg
-
-LINK = "https://blog.example/tiffins"
-TEXT = "Asha Tiffins in Brookefield, pudi dosa ₹60, worth the walk"
+from samples import LINK, TEXT
 
 
 def test_status_shows_recent_runs_newest_first(musttry, note, tmp_path):

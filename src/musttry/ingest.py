@@ -26,8 +26,17 @@ TRACKING_PARAMS = {
     "gbraid",
     "wbraid",
 }
-# Elsewhere "si" could be a real page number, so it is only dropped on YouTube.
-YOUTUBE_HOSTS = {"youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com"}
+# These names are ordinary words, so they only count as tracking on the sites that add them.
+YOUTUBE, GOOGLE_MAPS = {"si"}, {"entry", "g_ep"}
+TRACKING_PARAMS_BY_HOST = {
+    "youtu.be": YOUTUBE,
+    "youtube.com": YOUTUBE,
+    "www.youtube.com": YOUTUBE,
+    "m.youtube.com": YOUTUBE,
+    "google.com": GOOGLE_MAPS,
+    "www.google.com": GOOGLE_MAPS,
+    "maps.google.com": GOOGLE_MAPS,
+}
 
 
 @dataclass(frozen=True)
@@ -59,24 +68,20 @@ def tidy_link(link: str) -> str:
         raise MusttryError("the source must be a web link starting with http:// or https://")
     if parts.username is not None or parts.password is not None:
         raise MusttryError("the source link contains a username or password; remove it")
-    on_youtube = host in YOUTUBE_HOSTS
+    tracking = TRACKING_PARAMS | TRACKING_PARAMS_BY_HOST.get(host, set())
     if ":" in host:  # an IPv6 address needs its brackets back
         host = f"[{host}]"
     if port not in (None, DEFAULT_PORTS[parts.scheme]):
         host = f"{host}:{port}"
-    query = "&".join(p for p in parts.query.split("&") if p and not _is_tracking(p, on_youtube))
+    query = "&".join(p for p in parts.query.split("&") if p and not _is_tracking(p, tracking))
     # "#comments" is a place on the page, but "#/post/2" is how some sites name the page itself.
     fragment = parts.fragment if parts.fragment.startswith(("/", "!")) else ""
     return urlunsplit((parts.scheme, host, parts.path or "/", query, fragment))
 
 
-def _is_tracking(param: str, on_youtube: bool) -> bool:
+def _is_tracking(param: str, tracking: set[str]) -> bool:
     name = param.partition("=")[0].lower()
-    return (
-        name in TRACKING_PARAMS
-        or name.startswith(TRACKING_PREFIXES)
-        or (on_youtube and name == "si")
-    )
+    return name in tracking or name.startswith(TRACKING_PREFIXES)
 
 
 def read_text(path: Path) -> str:
