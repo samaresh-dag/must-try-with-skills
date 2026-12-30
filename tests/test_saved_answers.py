@@ -34,7 +34,9 @@ def saved_items(name):
 
 
 @pytest.mark.parametrize("name", NOTES)
-def test_a_saved_answer_loads_and_quotes_its_note(musttry, note, query, tmp_path, name):
+def test_a_saved_answer_loads_and_quotes_its_note(
+    musttry, note, query, tmp_path, passed_version, name
+):
     # `ingest` refuses text that already holds stand-ins, so go back to names first.
     text = (EVAL / "notes" / f"{name}.txt").read_text()
     people = [f"PERSON_{i}" for i in range(1, 10) if f"PERSON_{i}:" in text]
@@ -45,6 +47,7 @@ def test_a_saved_answer_loads_and_quotes_its_note(musttry, note, query, tmp_path
     [(note_id, cleaned)] = query("select raw_note_id::text, cleaned_text from musttry.raw_notes")
 
     answer = json.loads((EVAL / "answers" / f"{name}.json").read_text())
+    passed_version(answer["extractor_version"])
     path = tmp_path / f"{note_id}.json"
     path.write_text(json.dumps(answer | {"raw_note_id": note_id}))
     result = musttry("load", path)

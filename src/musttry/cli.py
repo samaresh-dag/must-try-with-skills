@@ -13,6 +13,15 @@ from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
 from musttry.load import Answer, read_answer, save_answer
 from musttry.people import parse_people
 from musttry.runs import logged_run, recent_runs
+from musttry.score import (
+    RUNS,
+    Result,
+    Score,
+    read_test_set,
+    refuse_unless_passed,
+    save_score,
+    score_runs,
+)
 
 FAILED = 1
 STOPPED = 130  # what shells report after Ctrl-C
@@ -62,6 +71,13 @@ def _parse_args() -> argparse.Namespace:
     load = commands.add_parser("load", help="save Claude's answer about a note")
     load.add_argument("answer", type=Path, help="answer file written by /extract-vouches")
     load.set_defaults(run=_load)
+
+    score = commands.add_parser("score", help="measure an extractor version on labelled notes")
+    score.add_argument("test_set", type=Path, help="folder with labels.json and notes/")
+    score.add_argument(
+        "run_folders", type=Path, nargs=RUNS, metavar="RUN", help="folder of answers from one run"
+    )
+    score.set_defaults(run=_score)
 
     status = commands.add_parser("status", help="show recent runs")
     status.set_defaults(run=_status)
@@ -123,6 +139,7 @@ def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:
 def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     with logged_run(conn, "load") as (run_id, counts):
         answer = read_answer(args.answer)
+        refuse_unless_passed(conn, answer.extractor_version)
         _confirm_model(answer)
         saved = save_answer(conn, run_id, answer)
         counts.update(saved=int(saved), duplicate=int(not saved), claims=len(answer.items))
@@ -130,6 +147,52 @@ def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         print("Saved 1 new answer.")
     else:
         print("This answer was already saved. Nothing changed.")
+
+
+def _score(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "score") as (run_id, counts):
+        score = score_runs(read_test_set(args.test_set), args.run_folders)
+        saved = save_score(conn, run_id, score)
+        counts.update(
+            saved=int(saved),
+            duplicate=int(not saved),
+            mentions=score.mentions,
+            passed=int(score.passed),
+        )
+    _show_score(score)
+    print("Saved 1 new score." if saved else "This score was already saved. Nothing changed.")
+    if not score.passed:  # the run worked, so it is logged as such, but nobody should miss this
+        raise MusttryError("this version didn't pass, so `musttry load` will refuse it")
+
+
+def _show_score(score: Score) -> None:
+    print(f"Extractor: {score.extractor_version}")
+    print(f"Labelled mentions: {score.mentions}")
+    print(f"{'':<33}{'worst run':<16}{'95% range':<13}{'3 runs':<13}{'pass mark':<11}")
+    for result in score.results:
+        print(_score_line(result))
+    if score.disagreements:
+        print("\nWhere Claude and the labels disagree (private, don't paste this anywhere public):")
+        for line in score.disagreements:
+            print(f"  {_visible(line)}")
+    print(f"\n{score.extractor_version}: {'PASSED' if score.passed else 'NOT PASSED'}")
+
+
+def _score_line(result: Result) -> str:
+    measure, worst = result.measure, result.worst
+    share = "unknown" if worst.share is None else f"{worst.share:.2f}"
+    limit = "-"
+    if measure.pass_mark is not None:
+        limit = f"{'<=' if measure.lower_is_better else '>='} {measure.pass_mark:.2f}"
+    verdict = {True: "ok", False: "FAILED", None: ""}[result.passed]
+    return (
+        f"{measure.title:<33}{f'{share} ({worst.hits}/{worst.total})':<16}"
+        f"{_from_to(worst.error_range):<13}{_from_to(result.spread):<13}{limit:<11}{verdict}"
+    ).rstrip()
+
+
+def _from_to(ends: tuple[float, float] | None) -> str:
+    return "unknown" if ends is None else f"{ends[0]:.2f}-{ends[1]:.2f}"
 
 
 def _confirm_model(answer: Answer) -> None:

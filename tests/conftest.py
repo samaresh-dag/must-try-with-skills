@@ -158,3 +158,29 @@ def note(tmp_path):
         return path
 
     return write
+
+
+@pytest.fixture
+def passed_version(database_url):
+    """Record that an extractor version has passed its score, so that `load` accepts it."""
+
+    def record(version: str) -> None:
+        with psycopg.connect(database_url) as conn:
+            conn.execute(
+                """
+                with run as (
+                    insert into musttry.pipeline_runs
+                        (run_id, command, status, finished_at, counts, code_version)
+                    values (gen_random_uuid(), 'score', 'succeeded', now(), '{}', 'test')
+                    returning run_id
+                )
+                insert into musttry.extractor_scores
+                    (extractor_version, test_set_hash, answers_hash, mentions, passed, results,
+                     run_id)
+                select %s, repeat('0', 64), repeat('0', 64), 21, true, '{"measures": []}', run_id
+                from run
+                """,
+                (version,),
+            )
+
+    return record

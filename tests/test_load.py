@@ -27,7 +27,8 @@ SAVED = "select raw_note_id::text, extractor_version, answer from musttry.extrac
 
 
 @pytest.fixture
-def note_id(musttry, note, query):
+def note_id(musttry, note, query, passed_version):
+    passed_version(VERSION)
     musttry("ingest", note(TEXT), "--source", LINK)
     [(raw_note_id,)] = query("select raw_note_id::text from musttry.raw_notes")
     return raw_note_id
@@ -198,8 +199,9 @@ def test_a_different_answer_for_the_same_version_is_refused(musttry, note_id, an
     assert query(SAVED) == [(note_id, VERSION, {"items": [CLAIM]})]
 
 
-def test_a_new_version_is_saved_beside_the_old_one(musttry, answer_file, query):
+def test_a_new_version_is_saved_beside_the_old_one(musttry, answer_file, query, passed_version):
     versions = [VERSION, "claude-opus-5-6@skill-v2"]
+    passed_version(versions[1])
     for version in versions:
         assert musttry("load", answer_file(extractor_version=version)).returncode == 0
 

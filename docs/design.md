@@ -99,6 +99,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 |---|---|---|
 | Raw note | source type + source ID + content hash | Pasting the same text twice |
 | Extraction | raw note + extractor version | Two answers for one version; a different second one is refused (D65) |
+| Score | extractor version + test set | Trying again until it passes; new runs on the same notes are refused (D70) |
 | Candidate | extraction + item number | Duplicates when a file is reloaded |
 | Vouch | Spot + source + Voucher | An edited comment counting twice |
 
@@ -149,6 +150,14 @@ The public never sees it.
 | **Labelled notes** | Every new extractor version | Using that version on real notes |
 | **Load check** (stage 2) | Every Phone Book snapshot | The whole snapshot; the last good one stays |
 
+**The labelled notes gate.** `musttry score` compares 3 runs with the owner's labels and saves one row in `extractor_scores`. `musttry load` refuses any version whose newest score isn't a pass.
+
+```
+labelled notes ──► 3 runs, fresh sessions ──► musttry score ──► extractor_scores
+(private folder)                                                      │ passed?
+real note ───────► answer file ─────────────► musttry load ◄──────────┘
+```
+
 **Row checks in v1**
 
 | Check | If it fails |
@@ -189,6 +198,7 @@ erDiagram
 | `note_people` | 1 | `PERSON_1` → Voucher, per note | Never sent to Claude |
 | `pipeline_runs` | 1 | One row per command run | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
+| `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
 | `candidates` | 3 | Items waiting for a decision | A rejected row must have a reason |
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | Saved Nominatim answers | The same question is never sent twice |
@@ -309,7 +319,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Risk | Plan |
 |---|---|
 | The real extraction skill hasn't been measured | A blind test with simple instructions matched the owner on 12 of 15 stances and 19 of 20 dishes; the skill must pass the test set (D41) in module 2 before real use |
-| Claude may answer differently each time | Keep the first answer per version (D65); run the labelled set 3 times outside the database (#7) and report the spread |
+| Claude may answer differently each time | Keep the first answer per version (D65); run the labelled set 3 times outside the database and report the spread (D70, D73) |
 | The skill can't be sure which model is running | The skill asks for the model, but a blocked one falls back to the session's own, so the owner confirms it at `load` (D66) |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |
 | Swapping a name damages a place name ("Ravi's Dosa") | The owner protects it with `--keep` (D54) and checks the cleaned text; covered by a test |

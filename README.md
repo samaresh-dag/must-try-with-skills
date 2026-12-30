@@ -32,6 +32,15 @@ If the database was already running when a new migration arrived, apply it with 
 uv run --env-file .env musttry load answers/<note ID>.json
 ```
 
+**Before a new extractor version can be used,** it has to pass on notes labelled by hand. `load` refuses it until then. Keep the test set outside this repo, so Claude can't see the answers:
+
+```sh
+uv run python evals/extract-vouches/run_test_set.py ../private/test-set ../private/runs/skill-v1
+uv run --env-file .env musttry score ../private/test-set ../private/runs/skill-v1/run-{1,2,3}
+```
+
+The first command starts one Claude Code session per note, 3 times over, on your own Claude plan. The second prints each measure's worst run, its error range and every disagreement, and saves the score. The format is in [evals/extract-vouches](evals/extract-vouches/README.md#the-private-test-set). Each database needs the score, so run `score` against the hosted one too.
+
 **Folders.** Keep pasted notes in `notes/`; the cleaned copies for Claude go to `cleaned/`, Claude's answers to `answers/` and database dumps to `backups/`. Git ignores all four. (`MUSTTRY_CLEANED_DIR` moves the cleaned folder; if you point it elsewhere in the repo, ignore that folder too.) Your file in `notes/` still holds the real names, so delete it when you no longer need it. Your shell history also keeps what you typed after `--people`.
 
 ```sh
