@@ -4,6 +4,7 @@ All notes and answers are invented, and nothing here calls Claude.
 """
 
 import json
+import signal
 
 import psycopg
 import pytest
@@ -119,7 +120,12 @@ def test_an_answer_without_a_version_field_is_refused(musttry, answer_file, quer
         pytest.param({"unsure": True}, id="unsure without a reason"),
         pytest.param({"unsure": True, "unsure_reason": "  "}, id="unsure with a blank reason"),
         pytest.param({"unsure_reason": "mixed"}, id="a reason but not unsure"),
+        pytest.param({"unsure_reason": " "}, id="a blank reason but not unsure"),
         pytest.param({"evidence": None}, id="no evidence"),
+        pytest.param({"evidence": ""}, id="blank evidence"),
+        pytest.param({"place": " "}, id="blank place"),
+        pytest.param({"area": ""}, id="blank area"),
+        pytest.param({"dishes": [""]}, id="blank dish"),
         pytest.param({"person": "ravi_92"}, id="a real name"),
         pytest.param({"place": "Asha\x00Tiffins"}, id="nul character"),
         pytest.param({"ravi_92": "said so"}, id="a name as a field"),
@@ -216,3 +222,35 @@ def test_the_database_refuses_to_change_a_saved_answer(
 
     with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.RestrictViolation):
         conn.execute(statement)
+
+
+@pytest.mark.parametrize(
+    ("once", "twice"),
+    [
+        ('"stance": "vouch"', '"stance": "criticism", "stance": "vouch"'),
+        ('"items": [', '"items": [], "items": ['),
+    ],
+)
+def test_a_field_written_twice_is_refused(musttry, answer_file, query, once, twice):
+    path = answer_file()
+    path.write_text(path.read_text().replace(once, twice))
+
+    assert_refused(musttry("load", path), query, "same field twice")
+
+
+def test_stopping_a_load_midway_saves_nothing_and_is_logged(
+    start_musttry, wait_until_blocked, answer_file, query, database_url
+):
+    path = answer_file()
+    with psycopg.connect(database_url) as blocker:
+        blocker.execute("lock table musttry.extractions in exclusive mode")
+        process = start_musttry("load", path)
+        wait_until_blocked(process, "musttry.extractions")
+        process.send_signal(signal.SIGINT)
+        process.communicate(timeout=20)
+
+    assert process.returncode == 130
+    assert query(
+        "select status, error_message from musttry.pipeline_runs where command = 'load'"
+    ) == [("failed", "stopped before it finished")]
+    assert query("select count(*) from musttry.extractions") == [(0,)]

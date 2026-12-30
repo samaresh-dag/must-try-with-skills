@@ -27,7 +27,7 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 
 ### 2. LLM extract
 - [ ] `/extract-vouches` turns a cleaned note into an answer file with no copy-paste.
-- [ ] `load` refuses a broken file, a wrong note ID and a missing version, saving nothing as `ok`.
+- [ ] `load` refuses a broken file, a wrong note ID and a missing version, saving no row.
 - [ ] A note containing "ignore your instructions…" yields no invented places.
 - [ ] Scores on the test set (D41), as the **worst of 3 runs**:
 

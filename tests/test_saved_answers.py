@@ -1,6 +1,7 @@
 """Claude's real answers to invented notes, saved so that CI never calls Claude.
 
-This shows that `load` accepts what the skill writes, and that the saved answers were right.
+This shows that `load` accepts what the skill writes, and that the saved
+answers found the right people, places and stances. Areas and most dishes aren't checked.
 It can't notice that Claude or the skill has changed: see evals/extract-vouches/README.md.
 """
 
@@ -12,6 +13,7 @@ from samples import LINK
 
 EVAL = Path(__file__).parent.parent / "evals" / "extract-vouches"
 # (person, place, stance), read from the notes by hand, not from the answers.
+# 03-unclear is left out: its stances are open to argument, so only "unsure" is checked.
 EXPECTED = {
     "01-thread": {
         ("PERSON_1", "Nandi Tiffin Room", "neutral"),

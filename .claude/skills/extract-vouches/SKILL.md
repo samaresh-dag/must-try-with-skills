@@ -6,7 +6,8 @@ model: claude-opus-5-6
 argument-hint: <cleaned note file>
 ---
 
-<!-- Any change to this file that could change an answer needs a new skill version, below. -->
+<!-- Any change to this file that could change an answer needs a new skill version, below.
+     The model is named twice: in `model` above and in `extractor_version` below. -->
 
 Read one cleaned note, `cleaned/<raw note ID>.txt`, and write what each person in it claims about each place to eat. If no file is given, ask for one.
 
@@ -68,4 +69,4 @@ Tell the user how many claims you wrote and which are unsure, and give them the 
 uv run --env-file .env musttry load answers/<raw note ID>.json
 ```
 
-Leave running it to them: it asks them to confirm which model wrote the answer.
+Leave running it to them: it asks them to confirm which model wrote the answer. Done when they have the command with the real ID in it.

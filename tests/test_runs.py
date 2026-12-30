@@ -99,17 +99,12 @@ def test_a_missing_database_setting_is_explained(musttry, note):
 
 
 @pytest.fixture
-def stuck_ingest(start_musttry, note, query, database_url):
+def stuck_ingest(start_musttry, wait_until_blocked, note, database_url):
     """An ingest that has started its run but can't finish saving the note."""
     with psycopg.connect(database_url) as blocker:
         blocker.execute("lock table musttry.raw_notes in exclusive mode")
         process = start_musttry("ingest", note(TEXT), "--source", LINK)
-        waiting = "select count(*) from pg_locks where not granted and relation = %s::regclass"
-        deadline = time.monotonic() + 20
-        while query(waiting, "musttry.raw_notes") == [(0,)]:
-            assert process.poll() is None, process.communicate()
-            assert time.monotonic() < deadline, "ingest never reached the save"
-            time.sleep(0.05)
+        wait_until_blocked(process, "musttry.raw_notes")
         yield process
 
 

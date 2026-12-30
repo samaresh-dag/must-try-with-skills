@@ -15,4 +15,4 @@
 
 **What this doesn't show.** The same author wrote the notes and the skill, so this is a check of the rules, not a score. The score comes from the private labelled notes (#7).
 
-**When the skill changes:** give it a new version, copy each note to `cleaned/<any UUID>.txt`, run `/extract-vouches` on it, and replace the file in `answers/`.
+**When the skill changes:** give it a new version, copy each note to `cleaned/<any UUID>.txt`, run `/extract-vouches` on it, and copy its answer over `evals/extract-vouches/answers/<note name>.json`.

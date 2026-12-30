@@ -72,11 +72,11 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
   "extractor_version": "claude-opus-5-6@skill-v1",
   "items": [
     {"person": "PERSON_1", "place": "Asha Tiffins", "area": "Brookefield",
-     "stance": "vouch", "dishes": ["Pudi dosa"], "price_inr": 60, "price_kind": "dish",
+     "stance": "vouch", "dishes": ["pudi dosa"], "price_inr": 60, "price_kind": "dish",
      "unsure": false, "unsure_reason": null,
      "evidence": "pudi dosa ₹60, worth the walk"},
     {"person": "PERSON_2", "place": "Asha Tiffins", "area": "Brookefield",
-     "stance": "vouch", "dishes": ["Pudi dosa"], "price_inr": null, "price_kind": null,
+     "stance": "vouch", "dishes": ["pudi dosa"], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
      "evidence": "agreed, that pudi dosa!"}
   ]
@@ -153,7 +153,7 @@ The public never sees it.
 
 | Check | If it fails |
 |---|---|
-| The file matches the fixed format | Whole file refused, nothing saved as `ok` |
+| The file matches the fixed format | Whole file refused, no row saved |
 | Place name is present | `no_place_name` |
 | Evidence appears word for word in the note | `evidence_not_found` |
 | The person, when given, exists in the note | `unknown_person` |
@@ -309,8 +309,8 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Risk | Plan |
 |---|---|
 | The real extraction skill hasn't been measured | A blind test with simple instructions matched the owner on 12 of 15 stances and 19 of 20 dishes; the skill must pass the test set (D41) in module 2 before real use |
-| Claude may answer differently each time | Save every answer; run the labelled set 3 times and report the spread |
-| The skill can't be sure which model is running | The skill asks for the model, but a blocked one falls back silently, so the owner confirms it at `load` (D66) |
+| Claude may answer differently each time | Keep the first answer per version (D65); run the labelled set 3 times outside the database (#7) and report the spread |
+| The skill can't be sure which model is running | The skill asks for the model, but a blocked one falls back to the session's own, so the owner confirms it at `load` (D66) |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |
 | Swapping a name damages a place name ("Ravi's Dosa") | The owner protects it with `--keep` (D54) and checks the cleaned text; covered by a test |
 | Postgres's own server log can quote a whole refused row, note text included | Every `musttry` connection turns that off, and stops if it can't (D51); the hosted database accepts the setting too (checked in #3) |

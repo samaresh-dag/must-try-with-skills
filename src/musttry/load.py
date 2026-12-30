@@ -1,5 +1,6 @@
 """Save Claude's answer about a note, after checking that it has the agreed format."""
 
+import json
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -11,13 +12,15 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 from musttry.errors import MusttryError
 
 
-def _without_nul(text: str) -> str:
+def _filled_in(text: str) -> str:
+    if not text.strip():
+        raise ValueError("an unknown value is null, never blank")
     if "\x00" in text:
         raise ValueError("Postgres can't store a NUL character")
     return text
 
 
-Text = Annotated[str, AfterValidator(_without_nul)]
+FilledText = Annotated[str, AfterValidator(_filled_in)]
 
 
 class Strict(BaseModel):
@@ -28,19 +31,19 @@ class Strict(BaseModel):
 
 class Claim(Strict):
     person: Annotated[str, Field(pattern=r"^PERSON_[1-9][0-9]*$")] | None
-    place: Text | None
-    area: Text | None
+    place: FilledText | None
+    area: FilledText | None
     stance: Literal["vouch", "criticism", "neutral"]
-    dishes: list[Text]
+    dishes: list[FilledText]
     price_inr: int | None
     price_kind: Literal["dish", "per_person", "for_two"] | None
     unsure: bool
-    unsure_reason: Text | None
-    evidence: Text
+    unsure_reason: FilledText | None
+    evidence: FilledText
 
     @model_validator(mode="after")
     def _agrees_with_itself(self) -> Self:
-        if self.unsure != bool(self.unsure_reason and self.unsure_reason.strip()):
+        if self.unsure != (self.unsure_reason is not None):
             raise ValueError("a claim has a reason exactly when it is unsure")
         if self.price_kind is not None and self.price_inr is None:
             raise ValueError("a price kind needs a price")
@@ -59,16 +62,26 @@ class Answer(Strict):
 
 def read_answer(path: Path) -> Answer:
     try:
-        answer = Answer.model_validate_json(path.read_bytes())
+        content = path.read_bytes()
+        answer = Answer.model_validate_json(content)
     except FileNotFoundError:
         raise MusttryError("the answer file doesn't exist") from None
     except OSError:
         raise MusttryError("the answer file can't be read") from None
     except ValidationError as error:
         raise MusttryError(_what_is_wrong(error)) from None
+    json.loads(content, object_pairs_hook=_refuse_repeats)
     if path.stem != str(answer.raw_note_id):
         raise MusttryError("the answer's raw_note_id doesn't match its file name")
     return answer
+
+
+def _refuse_repeats(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """JSON readers quietly keep the last copy of a repeated field, and lose the others."""
+    fields = dict(pairs)
+    if len(fields) < len(pairs):
+        raise MusttryError("the answer file has the same field twice")
+    return fields
 
 
 def _what_is_wrong(error: ValidationError) -> str:
@@ -77,13 +90,14 @@ def _what_is_wrong(error: ValidationError) -> str:
     if first["type"] == "json_invalid":
         return "the answer file isn't valid JSON"
     ours = Answer.model_fields.keys() | Claim.model_fields.keys()
-    place = []
+    position = []
     for part in first["loc"]:
         if isinstance(part, int):
-            place.append(f"number {part + 1}")
+            # Numbers count claims, then dishes within a claim.
+            position.append(f"{'dish' if 'dishes' in position else 'claim'} {part + 1}")
         else:  # a field we don't know could be anything, even a person's name
-            place.append(part if part in ours else "unknown field")
-    where = ", ".join(place).replace("items, number", "claim") or "the whole file"
+            position.append(part if part in ours else "unknown field")
+    where = ", ".join(position) or "the whole file"
     return f"the answer isn't in the agreed format; look at: {where}"
 
 

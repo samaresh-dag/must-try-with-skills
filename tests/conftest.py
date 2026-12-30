@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -130,6 +131,21 @@ def start_musttry(musttry_env):
         if process.poll() is None:
             process.kill()
         process.communicate()
+
+
+@pytest.fixture
+def wait_until_blocked(query):
+    """Wait for a command to reach its save, which the test has locked."""
+
+    def wait(process, table: str) -> None:
+        waiting = "select count(*) from pg_locks where not granted and relation = %s::regclass"
+        deadline = time.monotonic() + 20
+        while query(waiting, table) == [(0,)]:
+            assert process.poll() is None, process.communicate()
+            assert time.monotonic() < deadline, "the command never reached the save"
+            time.sleep(0.05)
+
+    return wait
 
 
 @pytest.fixture
