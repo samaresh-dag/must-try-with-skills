@@ -1,0 +1,18 @@
+{
+  "raw_note_id": "49899961-9ed7-4737-b345-500fa876e15d",
+  "extractor_version": "claude-opus-5-6@skill-v1",
+  "items": [
+    {"person": "PERSON_1", "place": "Lakeview Chaat", "area": "Brookefield",
+     "stance": "vouch", "dishes": [], "price_inr": null, "price_kind": null,
+     "unsure": true, "unsure_reason": "The praise is sarcastic about the hour-long wait, but they still go every week.",
+     "evidence": "I still go every week though."},
+    {"person": null, "place": "Dum Biryani Point", "area": null,
+     "stance": "vouch", "dishes": [], "price_inr": null, "price_kind": null,
+     "unsure": true, "unsure_reason": "This is second-hand: PERSON_2 is passing on their cousin's opinion.",
+     "evidence": "my cousin says Dum Biryani Point is good"},
+    {"person": "PERSON_2", "place": "Dum Biryani Point", "area": null,
+     "stance": "neutral", "dishes": [], "price_inr": null, "price_kind": null,
+     "unsure": true, "unsure_reason": "\"Just okay\" could also be read as saying it isn't worth trying.",
+     "evidence": "I found it just okay"}
+  ]
+}

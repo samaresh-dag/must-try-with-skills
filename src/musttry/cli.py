@@ -10,6 +10,7 @@ import psycopg
 
 from musttry.errors import MusttryError, safe_message
 from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
+from musttry.load import Answer, read_answer, save_answer
 from musttry.people import parse_people
 from musttry.runs import logged_run, recent_runs
 
@@ -55,6 +56,10 @@ def _parse_args() -> argparse.Namespace:
         "--preview", action="store_true", help="show the cleaned text, and save nothing"
     )
     ingest.set_defaults(run=_ingest)
+
+    load = commands.add_parser("load", help="save Claude's answer about a note")
+    load.add_argument("answer", type=Path, help="answer file written by /extract-vouches")
+    load.set_defaults(run=_load)
 
     status = commands.add_parser("status", help="show recent runs")
     status.set_defaults(run=_status)
@@ -113,6 +118,25 @@ def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         print("Its posted date is unknown, and can't be added later. Use --posted-on next time.")
 
 
+def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "load") as (run_id, counts):
+        answer = read_answer(args.answer)
+        _confirm_model(answer)
+        saved = save_answer(conn, run_id, answer)
+        counts.update(saved=int(saved), duplicate=int(not saved), claims=len(answer.items))
+    if saved:
+        print("Saved 1 new answer.")
+    else:
+        print("This answer was already saved. Nothing changed.")
+
+
+def _confirm_model(answer: Answer) -> None:
+    # A skill can ask for a model but can't be sure it got it, so the owner has the last word.
+    print(f"Extractor: {answer.extractor_version}")
+    print(f"Claims: {len(answer.items)}")
+    _ask(f"Did {answer.model} write this answer? [y/N] ")
+
+
 def _hash_secret() -> str:
     secret = os.environ.get("MUSTTRY_HASH_SECRET", "")
     if len(secret) < SHORTEST_SECRET:
@@ -136,8 +160,12 @@ def _show(note: Note, leftovers: list[str]) -> None:
 
 def _confirm(note: Note, leftovers: list[str]) -> None:
     _show(note, leftovers)
+    _ask("Save it? [y/N] ")
+
+
+def _ask(question: str) -> None:
     try:
-        answer = input("Save it? [y/N] ")
+        answer = input(question)
     except EOFError:
         answer = ""
     if answer.strip().lower() not in ("y", "yes"):

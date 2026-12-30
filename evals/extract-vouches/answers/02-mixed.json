@@ -1,0 +1,10 @@
+{
+  "raw_note_id": "1696d0db-77e8-400c-b6a0-13e7a95efb08",
+  "extractor_version": "claude-opus-5-6@skill-v1",
+  "items": [
+    {"person": null, "place": "Copper Handi", "area": "AECS Layout",
+     "stance": "vouch", "dishes": ["mutton ghee roast"], "price_inr": 1400, "price_kind": "for_two",
+     "unsure": false, "unsure_reason": null,
+     "evidence": "the mutton ghee roast? Order it, no question."}
+  ]
+}

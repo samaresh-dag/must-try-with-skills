@@ -26,6 +26,12 @@ If the database was already running when a new migration arrived, apply it with 
 
 **The secret.** `MUSTTRY_HASH_SECRET` scrambles names into IDs. Keep a copy outside this laptop. If it changes or is lost, everyone looks like a new person.
 
+**Then let Claude read it.** In a new Claude Code session, run `/extract-vouches cleaned/<note ID>.txt`. It writes `answers/<note ID>.json`. Save that yourself, and confirm which model wrote it (the skill asks for Opus 5.6, but can't be sure it got it):
+
+```sh
+uv run --env-file .env musttry load answers/<note ID>.json
+```
+
 **Folders.** Keep pasted notes in `notes/`; the cleaned copies for Claude go to `cleaned/`, Claude's answers to `answers/` and database dumps to `backups/`. Git ignores all four. (`MUSTTRY_CLEANED_DIR` moves the cleaned folder; if you point it elsewhere in the repo, ignore that folder too.) Your file in `notes/` still holds the real names, so delete it when you no longer need it. Your shell history also keeps what you typed after `--people`.
 
 ```sh

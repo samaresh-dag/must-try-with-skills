@@ -83,7 +83,9 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 }
 ```
 
-**3. Check.** `musttry load` tests each item. Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
+`stance` is `vouch`, `criticism` or `neutral`. `price_kind` is `dish`, `per_person` or `for_two` (D67). The owner runs `musttry load`, confirms the model, and the answer is saved as one row (D66).
+
+**3. Check.** The quality gate (module 3) tests each item. Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
 **4. Approve.** `musttry review` shows the text, the proposed pin as a map link, and any similar Spot nearby. The owner approves the first as a **new Spot** and the second as a **match** to it.
 
@@ -96,7 +98,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 | Thing | Unique key | What it prevents |
 |---|---|---|
 | Raw note | source type + source ID + content hash | Pasting the same text twice |
-| Extraction | raw note + extractor version | Two answers for one version |
+| Extraction | raw note + extractor version | Two answers for one version; a different second one is refused (D65) |
 | Candidate | extraction + item number | Duplicates when a file is reloaded |
 | Vouch | Spot + source + Voucher | An edited comment counting twice |
 
@@ -186,7 +188,7 @@ erDiagram
 | `vouchers` | 1 | Scrambled ID per person per site (D52), plus one unnamed Voucher per source | No names |
 | `note_people` | 1 | `PERSON_1` → Voucher, per note | Never sent to Claude |
 | `pipeline_runs` | 1 | One row per command run | Failed runs too |
-| `extractions` | 2 | Claude's full answer and version | One good answer per version |
+| `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `candidates` | 3 | Items waiting for a decision | A rejected row must have a reason |
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | Saved Nominatim answers | The same question is never sent twice |
@@ -268,7 +270,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Someone reading raw notes | Tables are in a private schema; the public can call only listed functions (D31) |
 | A photo giving away where or when it was taken | Hidden file data is removed before upload; only photo files are public |
 | Claude sees the real names while finding them | Never stored in our database; the Claude Code session log on the laptop does hold them (D63) |
-| A pasted note containing instructions for Claude | The skill treats notes as data, and `load` checks every item |
+| A pasted note containing instructions for Claude | The skill treats notes as data (tested on an invented note), and the quality gate checks every item |
 | Secrets or notes in the public repo | `.env`, notes, cleaned notes, answers and backups are git-ignored; CI scans for secrets |
 | Spam in the friend form (stage 2) | Rate limit and a hidden trap field |
 
@@ -308,7 +310,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 |---|---|
 | The real extraction skill hasn't been measured | A blind test with simple instructions matched the owner on 12 of 15 stances and 19 of 20 dishes; the skill must pass the test set (D41) in module 2 before real use |
 | Claude may answer differently each time | Save every answer; run the labelled set 3 times and report the spread |
-| The skill can't be sure which model is running | Module 2 checks whether the skill can fix the model; otherwise the owner confirms it at `load` |
+| The skill can't be sure which model is running | The skill asks for the model, but a blocked one falls back silently, so the owner confirms it at `load` (D66) |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |
 | Swapping a name damages a place name ("Ravi's Dosa") | The owner protects it with `--keep` (D54) and checks the cleaned text; covered by a test |
 | Postgres's own server log can quote a whole refused row, note text included | Every `musttry` connection turns that off, and stops if it can't (D51); the hosted database accepts the setting too (checked in #3) |

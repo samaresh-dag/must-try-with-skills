@@ -29,6 +29,10 @@ answer*.json
 # Invented notes that measure how well Claude finds names
 !evals/find-people/notes/
 !evals/find-people/notes/*.txt
+# Invented notes, and Claude's answers to them, for the extraction tests
+!evals/extract-vouches/notes/
+!evals/extract-vouches/notes/*.txt
+!evals/extract-vouches/answers/
 
 # OS / editors
 .DS_Store

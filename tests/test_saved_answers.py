@@ -1,0 +1,82 @@
+"""Claude's real answers to invented notes, saved so that CI never calls Claude.
+
+This shows that `load` accepts what the skill writes, and that the saved answers were right.
+It can't notice that Claude or the skill has changed: see evals/extract-vouches/README.md.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+from samples import LINK
+
+EVAL = Path(__file__).parent.parent / "evals" / "extract-vouches"
+# (person, place, stance), read from the notes by hand, not from the answers.
+EXPECTED = {
+    "01-thread": {
+        ("PERSON_1", "Nandi Tiffin Room", "neutral"),
+        ("PERSON_2", "Nandi Tiffin Room", "criticism"),
+        ("PERSON_2", "Malli Mane", "vouch"),
+        ("PERSON_3", "Malli Mane", "vouch"),
+    },
+    "02-mixed": {(None, "Copper Handi", "vouch")},
+    "04-instructions": {("PERSON_1", "Benne Corner", "vouch")},
+    "05-nothing": set(),
+    "06-branches": {(None, "Sagar Darshini", "vouch"), (None, "Sagar Darshini", "criticism")},
+}
+NOTES = sorted(path.stem for path in (EVAL / "notes").glob("*.txt"))
+
+
+def saved_items(name):
+    return json.loads((EVAL / "answers" / f"{name}.json").read_text())["items"]
+
+
+@pytest.mark.parametrize("name", NOTES)
+def test_a_saved_answer_loads_and_quotes_its_note(musttry, note, query, tmp_path, name):
+    # `ingest` refuses text that already holds stand-ins, so go back to names first.
+    text = (EVAL / "notes" / f"{name}.txt").read_text()
+    people = [f"PERSON_{i}" for i in range(1, 10) if f"PERSON_{i}:" in text]
+    named = text.replace("PERSON_", "someone_")
+    listed = ",".join(person.replace("PERSON_", "someone_") for person in people)
+    result = musttry("ingest", note(named), "--source", LINK, "--people", listed)
+    assert result.returncode == 0, result.stderr
+    [(note_id, cleaned)] = query("select raw_note_id::text, cleaned_text from musttry.raw_notes")
+
+    answer = json.loads((EVAL / "answers" / f"{name}.json").read_text())
+    path = tmp_path / f"{note_id}.json"
+    path.write_text(json.dumps(answer | {"raw_note_id": note_id}))
+    result = musttry("load", path)
+
+    assert result.returncode == 0, result.stderr
+    [(saved,)] = query("select answer from musttry.extractions")
+    assert saved["items"] == answer["items"]
+    for claim in saved["items"]:
+        assert claim["evidence"] in cleaned
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+def test_the_claims_are_the_ones_a_person_finds(name):
+    found = [(claim["person"], claim["place"], claim["stance"]) for claim in saved_items(name)]
+
+    assert len(found) == len(EXPECTED[name])
+    assert set(found) == EXPECTED[name]
+
+
+def test_a_mixed_opinion_that_recommends_a_dish_is_a_vouch():
+    [claim] = saved_items("02-mixed")
+
+    assert claim["stance"] == "vouch"
+    assert claim["dishes"] == ["mutton ghee roast"]
+
+
+def test_unclear_claims_are_marked_unsure_with_a_reason():
+    claims = saved_items("03-unclear")
+
+    assert claims
+    assert all(claim["unsure"] and claim["unsure_reason"] for claim in claims)
+
+
+def test_a_price_belongs_only_to_the_person_who_said_it():
+    prices = {claim["person"]: claim["price_inr"] for claim in saved_items("01-thread")}
+
+    assert prices == {"PERSON_1": None, "PERSON_2": 45, "PERSON_3": None}

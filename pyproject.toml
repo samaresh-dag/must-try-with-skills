@@ -3,7 +3,10 @@ name = "musttry"
 version = "0.1.0"
 description = "Hyper-local must-try food finder: the pipeline command line"
 requires-python = ">=3.14"
-dependencies = ["psycopg[binary]>=3.2"]
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.12",
+]
 
 [project.scripts]
 musttry = "musttry.cli:main"
