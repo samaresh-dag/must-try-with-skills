@@ -197,6 +197,8 @@ erDiagram
 
 **Candidate states:** `pending`, `needs_dish`, `rejected`, `superseded`, `approved`.
 
+**A row in `vouchers` is a possible Voucher.** It is added when a note is saved, before anyone knows whether that person makes a Vouch. Only Vouches are counted.
+
 **The same username on one site** is one Voucher, however many pages it posts on (D52).
 
 **The same person on two sites** counts as two Vouchers. We can't link them, and we don't try to.
@@ -266,7 +268,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Someone reading raw notes | Tables are in a private schema; the public can call only listed functions (D31) |
 | A photo giving away where or when it was taken | Hidden file data is removed before upload; only photo files are public |
 | A pasted note containing instructions for Claude | The skill treats notes as data, and `load` checks every item |
-| Secrets or notes in the public repo | `.env`, notes, answers and backups are git-ignored; CI scans for secrets |
+| Secrets or notes in the public repo | `.env`, notes, cleaned notes, answers and backups are git-ignored; CI scans for secrets |
 | Spam in the friend form (stage 2) | Rate limit and a hidden trap field |
 
 **OSM licence.** The pin list may count as a substantial extract of OSM. Names and coordinates of live Spots are therefore offered under the same open licence (ODbL), while our Labels, dishes and Vouches stay separate. This carries over from the old repo. It is our reading, not legal advice.
@@ -307,7 +309,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Claude may answer differently each time | Save every answer; run the labelled set 3 times and report the spread |
 | The skill can't be sure which model is running | Module 2 checks whether the skill can fix the model; otherwise the owner confirms it at `load` |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |
-| Swapping a name damages a place name ("Ravi's Dosa") | The owner checks the cleaned text; covered by a test |
+| Swapping a name damages a place name ("Ravi's Dosa") | The owner protects it with `--keep` (D54) and checks the cleaned text; covered by a test |
 | Postgres's own server log can quote a whole refused row, note text included | Every `musttry` connection turns that off, and stops if it can't (D51); the hosted database accepts the setting too (checked in #3) |
 | No backups until stage 2, and notes can't be re-fetched | A manual database dump after each collecting session in stage 1 |
 | Supabase pauses during a quiet week in stage 1 | The owner resumes it from the dashboard; stage 2 fixes it |

@@ -29,6 +29,10 @@ def test_each_person_keeps_one_stand_in_numbered_by_first_appearance():
         pytest.param("Ravi ate ravioli", "Ravi", "PERSON_1 ate ravioli", id="inside a word"),
         pytest.param("Jose\u0301 said", "Jos\u00e9", "PERSON_1 said", id="two ways to type é"),
         pytest.param("a.b (x)", "a.b", "PERSON_1 (x)", id="punctuation in a name"),
+        pytest.param(
+            "_Asha Rao_ __ravi__", "Asha Rao,ravi", "_PERSON_1_ __PERSON_2__", id="italics"
+        ),
+        pytest.param("D\u2019Souza: hi", "D'Souza", "PERSON_1: hi", id="curly apostrophe"),
         pytest.param("ravi: hi", "ravi, Ravi ,", "PERSON_1: hi", id="listed twice"),
         pytest.param("no names here", None, "no names here", id="nobody listed"),
     ],
@@ -63,6 +67,36 @@ def test_a_swap_that_could_go_wrong_is_refused_without_naming_anyone(text, peopl
         assert name not in str(refused.value).lower()
 
 
+def test_keeping_the_same_place_twice_is_fine():
+    assert swapped("Ravi: Ravi's Dosa", "Ravi", ["Ravi's Dosa", "ravi's dosa"]) == (
+        "PERSON_1: Ravi's Dosa"
+    )
+
+
+@pytest.mark.parametrize(
+    ("hidden", "shown"),
+    [
+        ("Asha Rao92", "Asha Rao92"),
+        ("Asha Raoji", "Asha Raoji"),
+        ("Asha-Rao", "Asha-Rao"),
+        ("AshaRao", "AshaRao"),
+        ("asha_rao", "asha_rao"),
+        ("\uff21sha Rao", "Asha Rao"),
+        ("As\u200bha Rao", "Asha Rao"),
+        ("Ash\u00e1 Rao", "Asha Rao"),
+        ("https://x.example/%61sha-rao", "https://x.example/asha-rao"),
+    ],
+)
+def test_a_listed_name_written_another_way_is_pointed_out(hidden, shown):
+    result = swap_names(f"Asha Rao: yes. {hidden} agreed", parse_people("Asha Rao"), [])
+
+    assert result.leftovers == [shown]
+
+
+def test_ordinary_neighbouring_words_are_not_pointed_out():
+    assert swap_names("ravi: extra vinegar", parse_people("ravi"), []).leftovers == []
+
+
 def test_a_listed_name_inside_a_longer_word_is_pointed_out():
     result = swap_names("ravi likes ravi_92", parse_people("ravi"), [])
 
@@ -77,11 +111,14 @@ def test_a_listed_name_inside_a_longer_word_is_pointed_out():
         "https://site.example/chat-with-ravi",
         "https://site.example/ravi_92",
         "https://site.example/?by=%72avi",
+        "https://site.example/user/ravi92",
+        "https://asharao.example/a",
+        "https://site.example/user/jose%CC%81",
     ],
 )
 def test_a_link_holding_a_listed_name_is_refused(link):
     with pytest.raises(MusttryError, match="link contains"):
-        refuse_names_in_link(link, parse_people("ravi"))
+        refuse_names_in_link(link, parse_people("ravi,Asha Rao,Jos\u00e9"))
 
 
 def test_a_link_with_a_similar_word_is_fine():

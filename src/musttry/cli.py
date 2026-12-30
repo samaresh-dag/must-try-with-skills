@@ -9,7 +9,7 @@ from pathlib import Path
 import psycopg
 
 from musttry.errors import MusttryError, safe_message
-from musttry.ingest import Note, read_note, save_note, write_cleaned_file
+from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
 from musttry.people import parse_people
 from musttry.runs import logged_run, recent_runs
 
@@ -56,7 +56,11 @@ def _parse_args() -> argparse.Namespace:
     status = commands.add_parser("status", help="show recent runs")
     status.set_defaults(run=_status)
 
-    return parser.parse_args()
+    args, extra = parser.parse_known_args()
+    if extra:
+        # argparse would print the extra words, and here they are often people's names.
+        parser.error("extra words after the command; put quotes around anything with spaces")
+    return args
 
 
 def connect() -> psycopg.Connection:
@@ -79,15 +83,20 @@ def connect() -> psycopg.Connection:
 
 def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     people = parse_people(args.people)
-    with logged_run(conn, "ingest") as (run_id, counts):
-        secret = _hash_secret() if people else ""
-        note, swapped = read_note(args.note, args.source, args.posted_on, people, args.keep, secret)
-        _confirm(note, swapped.leftovers)
-        raw_note_id, saved = save_note(conn, run_id, note)
-        # Written before the commit, so a file that can't be written saves nothing at all.
-        folder = Path(os.environ.get("MUSTTRY_CLEANED_DIR") or "cleaned")
-        cleaned_file = write_cleaned_file(folder, raw_note_id, note.text)
-        counts.update(saved=int(saved), duplicate=int(not saved))
+    folder = Path(os.environ.get("MUSTTRY_CLEANED_DIR") or "cleaned")
+    with draft_file(folder) as draft:
+        with logged_run(conn, "ingest") as (run_id, counts):
+            secret = _hash_secret() if people else ""
+            note, leftovers = read_note(
+                args.note, args.source, args.posted_on, people, args.keep, secret
+            )
+            _confirm(note, leftovers)
+            raw_note_id, saved = save_note(conn, run_id, note)
+            write_draft(draft, note.text)
+            counts.update(saved=int(saved), duplicate=int(not saved))
+        # Only now is the note committed. A stop before this line costs a file, which running
+        # the command again puts back; it never leaves a file for a note that isn't saved.
+        cleaned_file = draft.replace(folder / f"{raw_note_id}.txt")
     print(f"Cleaned note: {cleaned_file}")
     if not saved:
         detail = ", including its posted date" if note.posted_on else ""
@@ -109,12 +118,14 @@ def _hash_secret() -> str:
 
 
 def _confirm(note: Note, leftovers: list[str]) -> None:
-    print("--- This is what will be saved, for good ---")
+    print("--- This text and link will be saved, for good ---")
     print(_visible(note.text))
     print("--- end ---")
-    print(f"{len(note.people)} listed people were swapped out. Look for any name still there.")
+    print(f"Link: {_visible(note.source_id)}")
+    print(f"Posted: {note.posted_on or 'unknown'}")
+    print(f"{len(note.people)} listed people were swapped out. Is any name still there?")
     if leftovers:
-        print("Check these words, which contain a listed name:", _visible(", ".join(leftovers)))
+        print("Check these words, which may contain a listed name:", _visible(", ".join(leftovers)))
     try:
         answer = input("Save it? [y/N] ")
     except EOFError:

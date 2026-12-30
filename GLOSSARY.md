@@ -24,6 +24,10 @@ _Avoid_: Negative vouch, bad review, downvote
 The person who makes a **Vouch**. Popularity is counted in distinct Vouchers, never in Vouches. All unnamed people in one source count together as one Voucher.
 _Avoid_: Author, reviewer, user
 
+**Stand-in**:
+The placeholder, such as `PERSON_1`, that replaces a person's name in one note. It means nothing outside that note.
+_Avoid_: Alias, pseudonym, token
+
 **Label**:
 A short tag shown on a **Spot**: Famous, Hidden gem, Best value or Pricey. The owner has the final say on it, and it is never negative about the place.
 _Avoid_: Tier, score, category

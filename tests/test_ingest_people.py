@@ -50,6 +50,30 @@ def test_nothing_is_saved_until_the_owner_confirms(musttry, note, query, cleaned
     assert not cleaned_dir.exists() or not list(cleaned_dir.iterdir())
 
 
+def test_the_link_and_date_are_shown_before_confirming(musttry, note):
+    result = musttry(
+        "ingest", note(TEXT), "--source", LINK, "--posted-on", "2026-11-02", answer="n"
+    )
+
+    assert LINK in result.stdout
+    assert "2026-11-02" in result.stdout
+
+
+def test_a_name_joined_to_other_letters_in_the_link_is_pointed_out(musttry, note):
+    result = musttry(
+        "ingest",
+        note("ravi: hi"),
+        "--source",
+        "https://chefravi.example/a",
+        "--people",
+        "ravi",
+        answer="n",
+    )
+
+    assert "Check these words" in result.stdout
+    assert "chefravi" in result.stdout.split("Check these words")[1]
+
+
 def test_hidden_characters_are_shown_before_confirming(musttry, note):
     result = musttry("ingest", note("Asha\x1b[8m by Kiran\u200b"), "--source", LINK)
 
@@ -83,6 +107,46 @@ def test_the_same_name_on_two_sites_is_two_vouchers_that_cannot_be_linked(musttr
     assert len({voucher for *_, voucher in query(WHO)}) == 2
     hashes = query("select person_hash from musttry.vouchers where person_hash is not null")
     assert len(set(hashes)) == 2
+
+
+@pytest.mark.parametrize(
+    "hosts",
+    [
+        ("old.reddit.com", "www.reddit.com"),
+        ("m.youtube.com", "youtu.be"),
+        ("www.blog.example", "blog.example"),
+    ],
+)
+def test_two_addresses_of_one_site_are_one_site(musttry, note, query, hosts):
+    for host in hosts:
+        musttry(
+            "ingest", note("ravi_92: yes"), "--source", f"https://{host}/a", "--people", "ravi_92"
+        )
+
+    assert len({voucher for *_, voucher in query(WHO)}) == 1
+
+
+def test_unrelated_sites_with_similar_addresses_stay_apart(musttry, note, query):
+    for host in ("old.example", "new.example", "m.example"):
+        musttry(
+            "ingest", note("ravi_92: yes"), "--source", f"https://{host}/a", "--people", "ravi_92"
+        )
+
+    assert len({voucher for *_, voucher in query(WHO)}) == 3
+
+
+def test_either_apostrophe_is_the_same_person(musttry, note, query):
+    for path, name in (("a", "D'Souza"), ("b", "D\u2019Souza")):
+        musttry(
+            "ingest",
+            note(f"{name}: yes"),
+            "--source",
+            f"https://blog.example/{path}",
+            "--people",
+            name,
+        )
+
+    assert len({voucher for *_, voucher in query(WHO)}) == 1
 
 
 def test_unnamed_people_share_one_voucher_per_source(musttry, note, query):
@@ -191,3 +255,34 @@ def test_the_database_refuses_a_name_as_a_stand_in(musttry, note, database_url, 
 
     with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.CheckViolation):
         conn.execute("update musttry.note_people set stand_in = %s", (stand_in,))
+
+
+def test_a_save_that_fails_at_the_last_step_leaves_no_file(
+    musttry, note, query, cleaned_dir, database_url
+):
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "alter table musttry.pipeline_runs add constraint broken check (status <> 'succeeded')"
+        )
+    result = musttry("ingest", note(NAMED), "--source", LINK, *PEOPLE)
+
+    assert result.returncode == 1
+    assert query("select count(*) from musttry.raw_notes") == [(0,)]
+    assert list(cleaned_dir.iterdir()) == []
+
+
+def test_a_mistyped_people_list_is_not_repeated_on_screen(musttry, note):
+    result = musttry("ingest", note(NAMED), "--source", LINK, "--people", "ravi_92,", "meera_k")
+
+    assert result.returncode == 2
+    assert "quotes" in result.stderr
+    assert "meera" not in result.stderr
+
+
+def test_running_again_restores_a_lost_cleaned_file(musttry, note, cleaned_dir):
+    musttry("ingest", note(NAMED), "--source", LINK, *PEOPLE)
+    [file] = cleaned_dir.iterdir()
+    file.unlink()
+    musttry("ingest", note(NAMED), "--source", LINK, *PEOPLE)
+
+    assert [(f.name, f.read_text()) for f in cleaned_dir.iterdir()] == [(file.name, CLEANED)]

@@ -20,11 +20,11 @@ uv run --env-file .env musttry status
 
 If the database was already running when a new migration arrived, apply it with `supabase migration up`.
 
-**Names.** List everyone named in the note with `--people`. Each becomes `PERSON_1`, `PERSON_2`…, and you confirm the text before it is saved. `--keep` protects a place named after a person. A name you don't list is **not** swapped, so read the text before you say yes.
+**Names.** List everyone named in the note with `--people`. Each becomes `PERSON_1`, `PERSON_2`…, and you confirm the text before it is saved. `--keep` protects a place named after a person. A name you don't list is **not** swapped, so read the text and the link before you say yes: a saved note can't be changed. Put quotes around names with spaces: `--people "ravi_92,Asha Rao"`.
 
 **The secret.** `MUSTTRY_HASH_SECRET` scrambles names into IDs. Keep a copy outside this laptop. If it changes or is lost, everyone looks like a new person.
 
-**Folders.** Keep pasted notes in `notes/`; the cleaned copies for Claude go to `cleaned/`, Claude's answers to `answers/` and database dumps to `backups/`. Git ignores all four. Your file in `notes/` still holds the real names, so delete it when you no longer need it. Your shell history also keeps what you typed after `--people`.
+**Folders.** Keep pasted notes in `notes/`; the cleaned copies for Claude go to `cleaned/`, Claude's answers to `answers/` and database dumps to `backups/`. Git ignores all four. (`MUSTTRY_CLEANED_DIR` moves the cleaned folder; if you point it elsewhere in the repo, ignore that folder too.) Your file in `notes/` still holds the real names, so delete it when you no longer need it. Your shell history also keeps what you typed after `--people`.
 
 ```sh
 uv run pytest              # each test gets its own empty database

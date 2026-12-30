@@ -2,6 +2,9 @@
 
 import hashlib
 import unicodedata
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -11,7 +14,7 @@ from uuid import UUID
 import psycopg
 
 from musttry.errors import MusttryError
-from musttry.people import Swapped, person_hash, refuse_names_in_link, swap_names
+from musttry.people import person_hash, refuse_names_in_link, swap_names, words_with_names
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
 # Added by sharing buttons and adverts. They never say which page is meant.
@@ -38,8 +41,15 @@ TRACKING_PARAMS_BY_HOST = {
     "www.google.com": GOOGLE_MAPS,
     "maps.google.com": GOOGLE_MAPS,
 }
-# The same page served to a phone or in an old layout. The people on it are the same.
-SAME_SITE_PREFIXES = ("www.", "m.", "old.", "new.")
+# One site under several addresses. Listed one by one, because guessing from "old." or "m."
+# would merge unrelated sites such as old.example and new.example.
+SAME_SITE = {
+    "old.reddit.com": "reddit.com",
+    "new.reddit.com": "reddit.com",
+    "np.reddit.com": "reddit.com",
+    "m.youtube.com": "youtube.com",
+    "youtu.be": "youtube.com",
+}
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,7 @@ class Note:
     source_id: str
     text: str
     posted_on: date | None
+    site: str
     people: dict[str, str]  # stand-in -> scrambled ID
 
     @property
@@ -119,15 +130,14 @@ def read_posted_on(value: str | None) -> date | None:
 
 
 def site_of(link: str) -> str:
-    host = urlsplit(link).hostname
-    for prefix in SAME_SITE_PREFIXES:
-        host = host.removeprefix(prefix)
-    return host
+    host = urlsplit(link).hostname.removeprefix("www.")
+    return SAME_SITE.get(host, host)
 
 
 def read_note(
     path: Path, link: str, posted_on: str | None, people: list[str], keep: list[str], secret: str
-) -> tuple[Note, Swapped]:
+) -> tuple[Note, list[str]]:
+    """Read and clean a note. Also returns any words that still seem to hold a name."""
     source_id = tidy_link(link)
     refuse_names_in_link(source_id, people)
     swapped = swap_names(read_text(path), people, keep)
@@ -137,11 +147,12 @@ def read_note(
         source_id=source_id,
         text=swapped.text,
         posted_on=read_posted_on(posted_on),
+        site=site,
         people={
             stand_in: person_hash(secret, site, name) for stand_in, name in swapped.names.items()
         },
     )
-    return note, swapped
+    return note, swapped.leftovers + words_with_names(source_id, people)
 
 
 def save_note(conn: psycopg.Connection, run_id: UUID, note: Note) -> tuple[UUID, bool]:
@@ -160,10 +171,9 @@ def save_note(conn: psycopg.Connection, run_id: UUID, note: Note) -> tuple[UUID,
         return _find_saved(conn, note), False
 
     [raw_note_id] = inserted
-    site = site_of(note.source_id)
     # Always the same order, so two runs adding the same people can't block each other.
     for stand_in, scrambled in sorted(note.people.items(), key=lambda person: person[1]):
-        _add_person(conn, run_id, raw_note_id, stand_in, site, scrambled)
+        _add_person(conn, run_id, raw_note_id, stand_in, note.site, scrambled)
     _add_person(conn, run_id, raw_note_id, None, note.source_id, None)  # the unnamed people
     return raw_note_id, True
 
@@ -213,14 +223,20 @@ def _add_person(
     )
 
 
-def write_cleaned_file(folder: Path, raw_note_id: UUID, text: str) -> Path:
-    """Write the file Claude will read. It appears complete or not at all."""
-    path = folder / f"{raw_note_id}.txt"
-    unfinished = path.with_suffix(".tmp")
+@contextmanager
+def draft_file(folder: Path) -> Iterator[Path]:
+    """A path for an unfinished file, which is removed unless it is renamed first."""
+    draft = folder / f"{uuid.uuid4()}.tmp"
     try:
-        folder.mkdir(parents=True, exist_ok=True)
-        unfinished.write_text(text, encoding="utf-8", newline="")
-        unfinished.replace(path)
+        yield draft
+    finally:
+        with suppress(OSError):  # usually it was renamed or never written
+            draft.unlink()
+
+
+def write_draft(draft: Path, text: str) -> None:
+    try:
+        draft.parent.mkdir(parents=True, exist_ok=True)
+        draft.write_text(text, encoding="utf-8", newline="")
     except OSError:
         raise MusttryError("can't write the cleaned note file") from None
-    return path
