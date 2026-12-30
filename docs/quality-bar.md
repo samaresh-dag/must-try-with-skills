@@ -51,6 +51,7 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 - [ ] Every item ends as exactly one Candidate: items in = Candidates out.
 - [ ] A Vouch with no dish waits as `needs_dish` and can't be approved.
 - [ ] A claim marked unsure is never rejected as `not_a_vouch`; it waits for the owner with its reason (D40).
+- [ ] The owner can reject a Candidate, and a reason is required (D42).
 - [ ] Replay test: a new version supersedes undecided Candidates and changes **0** the owner decided.
 
 ### 4. Locate and approve
@@ -63,6 +64,7 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 - [ ] Every change to a Spot has a `spot_events` row with before and after.
 - [ ] Repeating a location search sends 0 new requests to Nominatim.
 - [ ] Any live Spot can be traced to its original note with one query.
+- [ ] A replay leaves approved Candidates and their Spots untouched.
 
 ### 5a. Map on the phone
 - [ ] It works on the owner's phone over mobile data, outdoors.

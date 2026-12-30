@@ -215,7 +215,7 @@ Only these database functions. The command line and the later web page both call
 |---|---|
 | `approve_new` | Creates a Spot with a pin, at least one dish and its first Vouch |
 | `approve_match` | Adds a Vouch to an existing Spot |
-| `reject` | Closes a Candidate, with a reason |
+| `reject` (built in module 3, D42) | Closes a Candidate, with a reason |
 | `set_labels` | Accepts or alters Labels |
 | `flag_recheck` | Records Criticism privately |
 | `close_spot` | Takes a Spot off the map and keeps its history |
