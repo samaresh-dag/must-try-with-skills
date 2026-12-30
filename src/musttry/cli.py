@@ -51,6 +51,9 @@ def _parse_args() -> argparse.Namespace:
         metavar="PLACE",
         help="a place name that contains a person's name, such as \"Ravi's Dosa\"",
     )
+    ingest.add_argument(
+        "--preview", action="store_true", help="show the cleaned text, and save nothing"
+    )
     ingest.set_defaults(run=_ingest)
 
     status = commands.add_parser("status", help="show recent runs")
@@ -83,6 +86,9 @@ def connect() -> psycopg.Connection:
 
 def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     people = parse_people(args.people)
+    if args.preview:  # only looks, so it isn't logged as a run (D44)
+        _show(*read_note(args.note, args.source, args.posted_on, people, args.keep, secret=""))
+        return
     folder = Path(os.environ.get("MUSTTRY_CLEANED_DIR") or "cleaned")
     with draft_file(folder) as draft:
         with logged_run(conn, "ingest") as (run_id, counts):
@@ -117,8 +123,8 @@ def _hash_secret() -> str:
     return secret
 
 
-def _confirm(note: Note, leftovers: list[str]) -> None:
-    print("--- This text and link will be saved, for good ---")
+def _show(note: Note, leftovers: list[str]) -> None:
+    print("--- Once saved, this text and link can't be changed ---")
     print(_visible(note.text))
     print("--- end ---")
     print(f"Link: {_visible(note.source_id)}")
@@ -126,6 +132,10 @@ def _confirm(note: Note, leftovers: list[str]) -> None:
     print(f"{len(note.people)} listed people were swapped out. Is any name still there?")
     if leftovers:
         print("Check these words, which may contain a listed name:", _visible(", ".join(leftovers)))
+
+
+def _confirm(note: Note, leftovers: list[str]) -> None:
+    _show(note, leftovers)
     try:
         answer = input("Save it? [y/N] ")
     except EOFError:

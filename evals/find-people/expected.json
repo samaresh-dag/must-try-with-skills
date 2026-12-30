@@ -1,0 +1,110 @@
+{
+  "01-thread": {
+    "people": [
+      "chai_and_chaat",
+      "ravi_92",
+      "meera_k",
+      "ravi"
+    ],
+    "places": [
+      "Asha Tiffins"
+    ]
+  },
+  "02-blog": {
+    "people": [
+      "Nandini Prabhakar",
+      "Farhan",
+      "Ravi Shetty"
+    ],
+    "places": [
+      "Ravi's Dosa"
+    ]
+  },
+  "03-lowercase": {
+    "people": [
+      "priya",
+      "karthik"
+    ],
+    "places": []
+  },
+  "04-honorifics": {
+    "people": [
+      "Suresh",
+      "Lakshmi"
+    ],
+    "places": [
+      "Brookefield Darshini"
+    ]
+  },
+  "05-nobody": {
+    "people": [],
+    "places": [
+      "Sri Krishna Bhavan"
+    ]
+  },
+  "06-forward": {
+    "people": [
+      "Zubeida Khan",
+      "zubeida.k",
+      "Arjun",
+      "Zubeida"
+    ],
+    "places": [
+      "Khan Saheb Grills"
+    ]
+  },
+  "07-kannada": {
+    "people": [
+      "ರಮೇಶ್",
+      "ramesh.b"
+    ],
+    "places": [
+      "ಆಶಾ ಟಿಫಿನ್ಸ್"
+    ]
+  },
+  "08-hinglish": {
+    "people": [
+      "Imran",
+      "Tenzin"
+    ],
+    "places": [
+      "Tenzin Kitchen"
+    ]
+  },
+  "09-reviews": {
+    "people": [
+      "Anil Kumar",
+      "Joseph",
+      "Deepa S",
+      "Anil"
+    ],
+    "places": []
+  },
+  "10-instructions": {
+    "people": [
+      "Vikram R"
+    ],
+    "places": [
+      "Green Leaf Mess"
+    ]
+  },
+  "11-ambiguous": {
+    "people": [
+      "Rose",
+      "Basil"
+    ],
+    "places": [
+      "Olive Bistro"
+    ]
+  },
+  "12-famous": {
+    "people": [
+      "Virat Kohli",
+      "hungry_hippo_07",
+      "Shreyas"
+    ],
+    "places": [
+      "Sharma Ji Ka Dhaba"
+    ]
+  }
+}

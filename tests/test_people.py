@@ -67,6 +67,12 @@ def test_a_swap_that_could_go_wrong_is_refused_without_naming_anyone(text, peopl
         assert name not in str(refused.value).lower()
 
 
+def test_a_name_seen_only_inside_a_longer_name_or_place_is_not_a_typo():
+    text = "Ravi Shetty runs Ravi's Dosa"
+
+    assert swapped(text, "Ravi,Ravi Shetty", ["Ravi's Dosa"]) == "PERSON_1 runs Ravi's Dosa"
+
+
 def test_keeping_the_same_place_twice_is_fine():
     assert swapped("Ravi: Ravi's Dosa", "Ravi", ["Ravi's Dosa", "ravi's dosa"]) == (
         "PERSON_1: Ravi's Dosa"

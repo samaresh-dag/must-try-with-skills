@@ -53,7 +53,7 @@ This is **Write-Audit-Publish**: data is written privately, audited by checks an
 
 *The note, people and price are invented.*
 
-**1. Save.** The owner runs `musttry ingest note.txt --source <link> --people ravi_92,meera_k`.
+**1. Save.** The owner runs `/save-note note.txt <link>`. Claude finds the people and fills in the command (D63): `musttry ingest note.txt --source <link> --people ravi_92,meera_k`.
 
 ```
 before   ravi_92: Asha Tiffins in Brookefield, pudi dosa ₹60, worth the walk
@@ -62,7 +62,7 @@ after    PERSON_1: Asha Tiffins in Brookefield, pudi dosa ₹60, worth the walk
          PERSON_2: agreed, that pudi dosa!
 ```
 
-The owner sees the "after" text and confirms it. Only that version is saved (D20).
+Claude rereads the "after" text for missed names, and the owner confirms a short list. Only that version is saved (D20, D63).
 
 **2. Extract.** A separate Claude Code session runs `/extract-vouches` and writes an answer file (D27).
 
@@ -263,10 +263,11 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 | Risk | Protection |
 |---|---|
-| Real names in our data | Swapped before saving; the owner checks the text (D20) |
+| Real names in our data | Claude finds them, code swaps them, and the owner confirms the list before saving (D20, D63). A missed name is still possible |
 | Guessing a name from its scrambled ID | The hash uses a secret key kept outside the repo |
 | Someone reading raw notes | Tables are in a private schema; the public can call only listed functions (D31) |
 | A photo giving away where or when it was taken | Hidden file data is removed before upload; only photo files are public |
+| Claude sees the real names while finding them | Never stored in our database; the Claude Code session log on the laptop does hold them (D63) |
 | A pasted note containing instructions for Claude | The skill treats notes as data, and `load` checks every item |
 | Secrets or notes in the public repo | `.env`, notes, cleaned notes, answers and backups are git-ignored; CI scans for secrets |
 | Spam in the friend form (stage 2) | Rate limit and a hidden trap field |

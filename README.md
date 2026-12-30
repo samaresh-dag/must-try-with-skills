@@ -20,7 +20,9 @@ uv run --env-file .env musttry status
 
 If the database was already running when a new migration arrived, apply it with `supabase migration up`.
 
-**Names.** List everyone named in the note with `--people`. Each becomes `PERSON_1`, `PERSON_2`…, and you confirm the text before it is saved. `--keep` protects a place named after a person. A name you don't list is **not** swapped, so read the text and the link before you say yes: a saved note can't be changed. Put quotes around names with spaces: `--people "ravi_92,Asha Rao"`.
+**The easy way.** In Claude Code, run `/save-note notes/tiffins.txt https://blog.example/tiffins`. Claude finds the people, shows you a short list and saves after you say yes. It sees the real names, and the session log on your laptop keeps them (D63).
+
+**By hand.** List everyone named in the note with `--people`. Each becomes `PERSON_1`, `PERSON_2`…, and you confirm the text before it is saved. `--keep` protects a place named after a person. A name you don't list is **not** swapped, so read the text and the link before you say yes: a saved note can't be changed. Put quotes around names with spaces: `--people "ravi_92,Asha Rao"`.
 
 **The secret.** `MUSTTRY_HASH_SECRET` scrambles names into IDs. Keep a copy outside this laptop. If it changes or is lost, everyone looks like a new person.
 

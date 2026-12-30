@@ -286,3 +286,13 @@ def test_running_again_restores_a_lost_cleaned_file(musttry, note, cleaned_dir):
     musttry("ingest", note(NAMED), "--source", LINK, *PEOPLE)
 
     assert [(f.name, f.read_text()) for f in cleaned_dir.iterdir()] == [(file.name, CLEANED)]
+
+
+def test_a_preview_shows_the_cleaned_text_and_touches_nothing(musttry, note, query, cleaned_dir):
+    result = musttry("ingest", note(NAMED), "--source", LINK, *PEOPLE, "--preview", answer="")
+
+    assert result.returncode == 0, result.stderr
+    assert CLEANED in result.stdout
+    assert query("select count(*) from musttry.raw_notes") == [(0,)]
+    assert query("select count(*) from musttry.pipeline_runs") == [(0,)]
+    assert not cleaned_dir.exists()

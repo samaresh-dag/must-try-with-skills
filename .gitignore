@@ -26,6 +26,9 @@ note*.json
 answer*.json
 *.sql
 !supabase/migrations/*.sql
+# Invented notes that measure how well Claude finds names
+!evals/find-people/notes/
+!evals/find-people/notes/*.txt
 
 # OS / editors
 .DS_Store

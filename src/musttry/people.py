@@ -59,8 +59,10 @@ def swap_names(text: str, people: list[str], keep: list[str]) -> Swapped:
 
     swapped = any_of.sub(swap, text)
 
-    for position, group in enumerate(persons, start=1):
-        if group not in stand_ins:
+    for position, (group, name) in enumerate(persons.items(), start=1):
+        # "Ravi" may appear only inside "Ravi Shetty" or "Ravi's Dosa". That isn't a typo.
+        whole_word = f"{WORD_START}{_pattern(name)}{WORD_END}"
+        if group not in stand_ins and not re.search(whole_word, text, re.IGNORECASE):
             raise MusttryError(
                 f"person {position} in --people isn't in the note; check the spelling"
             )
