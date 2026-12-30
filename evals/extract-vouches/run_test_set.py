@@ -73,6 +73,9 @@ def extract(note: Path, answer: Path) -> str | None:
 def main() -> int:
     test_set, output = map(Path, sys.argv[1:])
     notes = sorted((test_set / "notes").glob("*.txt"))
+    if not notes:
+        print("the test set has no notes; is the folder right?", file=sys.stderr)
+        return 1
     jobs = [
         (note, output / f"run-{run}" / f"{note.stem}.json")
         for run in range(1, RUNS + 1)

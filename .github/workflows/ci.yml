@@ -19,8 +19,8 @@ jobs:
         with:
           version: 3.7.0
       - run: uv sync --locked
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
+      - run: uv run ruff check src tests evals
+      - run: uv run ruff format --check src tests evals
       - name: Start an empty Postgres + PostGIS
         run: supabase db start
       - run: uv run pytest

@@ -99,7 +99,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 |---|---|---|
 | Raw note | source type + source ID + content hash | Pasting the same text twice |
 | Extraction | raw note + extractor version | Two answers for one version; a different second one is refused (D65) |
-| Score | extractor version + test set | Trying again until it passes; new runs on the same notes are refused (D70) |
+| Score | extractor version + test set + answers, compared with the newest score | Trying again until it passes: a note keeps its first answers (D70) |
 | Candidate | extraction + item number | Duplicates when a file is reloaded |
 | Vouch | Spot + source + Voucher | An edited comment counting twice |
 
@@ -318,7 +318,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 | Risk | Plan |
 |---|---|
-| The real extraction skill hasn't been measured | A blind test with simple instructions matched the owner on 12 of 15 stances and 19 of 20 dishes; the skill must pass the test set (D41) in module 2 before real use |
+| 21 labelled mentions is a small test, and `skill-v1` passed only after label corrections (D77) | Error ranges are saved with each score, module 3 checks every item, and the owner approves every Spot |
 | Claude may answer differently each time | Keep the first answer per version (D65); run the labelled set 3 times outside the database and report the spread (D70, D73) |
 | The skill can't be sure which model is running | The skill asks for the model, but a blocked one falls back to the session's own, so the owner confirms it at `load` (D66) |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |

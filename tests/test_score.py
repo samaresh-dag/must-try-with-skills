@@ -4,7 +4,11 @@ All notes, labels and answers are invented, and nothing here calls Claude.
 """
 
 import json
+import signal
+import subprocess
+import sys
 import uuid
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -61,6 +65,9 @@ class Exam:
         self.labels = [label(n) for n in range(1, 22)]
         self.notes = {n: f"Cafe {n} in Brookefield, pudi dosa ₹60" for n in range(1, 22)}
         self.runs = [{n: [claim(n)] for n in range(1, 22)} for _ in range(3)]
+        # Three real runs are never word for word the same. Price kinds aren't scored.
+        for run, kind in zip(self.runs, ("dish", "per_person", None), strict=True):
+            run[21] = [claim(21, price_kind=kind)]
 
     def write(self):
         """Write the files, and return the arguments for `musttry score`."""
@@ -218,6 +225,8 @@ def test_notes_without_a_given_place_are_also_scored_on_their_own(musttry, exam,
         ("ಮಲ್ಲಿ ಮನೆ", "ಮಲ್ಲಿ ಮನೆ", True),
         ("ಮಲ್ಲಿ ಮನೆ", "ಮಲ್ಲ ಮನ", False),
         ("!!!", "???", False),
+        ("Tea Time", "TeaTime", True),
+        ("A.B.C", "ABC", True),
     ],
 )
 def test_names_match_apart_from_capitals_and_punctuation(
@@ -269,6 +278,18 @@ def test_two_branches_are_matched_by_their_area(musttry, exam, results):
     assert results()["stance_right"]["runs"] == [{"hits": 22, "total": 22}] * 3
 
 
+def test_a_place_the_note_never_names_can_be_labelled(musttry, exam, results):
+    exam.labels[0]["mentions"] += label(1, place=None, stance=None)["mentions"]
+    exam.runs[0][1] = [claim(1), claim(1, place=None)]
+    exam.runs[1][2] = [claim(2), claim(2, place=None)]  # not labelled, so it's a mistake
+    musttry(*exam.write())
+
+    assert results()["place_precision"]["runs"][:2] == [
+        {"hits": 21, "total": 21},
+        {"hits": 21, "total": 22},
+    ]
+
+
 def test_a_mention_the_owner_has_not_labelled_counts_neither_way(musttry, exam, results):
     exam.labels[0]["mentions"] += label(1, person="PERSON_1", stance=None)["mentions"]
     exam.runs[0][1] = [claim(1), claim(1, person="PERSON_1", stance="neutral", price_inr=5)]
@@ -318,15 +339,38 @@ def test_scoring_the_same_runs_twice_changes_nothing(musttry, exam, query):
 def test_new_runs_cannot_replace_the_first_ones(musttry, exam, query):
     exam.runs[0] = {n: [] for n in range(1, 22)}
     musttry(*exam.write())
-    exam.runs[0] = exam.runs[1]
+    exam.runs[0] = {n: [claim(n)] for n in range(1, 22)}
     result = musttry(*exam.write())
-    exam.labels[0]["name"] = "renamed"  # touching a label doesn't open a way around it
+    exam.labels[0]["name"] = "renamed"  # touching a label or a note opens no way around it
     relabelled = musttry(*exam.write())
+    exam.notes[1] += "\n"
+    reworded = musttry(*exam.write())
 
-    for refused in (result, relabelled):
+    for refused in (result, relabelled, reworded):
         assert refused.returncode == 1
         assert "first ones count" in refused.stderr
     assert query(SCORES) == [(VERSION, 21, False)]
+
+
+def test_answers_cannot_be_swapped_between_the_runs(musttry, exam, query):
+    exam.runs[0] |= {n: [] for n in range(1, 6)}
+    musttry(*exam.write())
+    exam.runs[0][1], exam.runs[1][1] = exam.runs[1][1], exam.runs[0][1]  # evens out the worst run
+    result = musttry(*exam.write())
+
+    assert "first ones count" in result.stderr
+    assert query(SCORES) == [(VERSION, 21, False)]
+
+
+def test_a_test_set_can_grow_when_the_old_answers_stay(musttry, exam, query):
+    musttry(*exam.write())
+    exam.labels.append(label(22))
+    exam.notes[22] = "Cafe 22 in Brookefield, pudi dosa ₹60"
+    for run in exam.runs:
+        run[22] = [claim(22)]
+
+    assert musttry(*exam.write()).returncode == 0
+    assert query(f"{SCORES} order by scored_at") == [(VERSION, 21, True), (VERSION, 22, True)]
 
 
 def test_a_corrected_label_lets_the_same_runs_be_scored_again(musttry, exam, query):
@@ -413,6 +457,44 @@ def test_the_newest_score_decides(musttry, exam, load_real_note, query):
     assert_load_refused(load_real_note(), query, "didn't pass")
 
 
+def test_undoing_a_label_change_is_scored_again(musttry, exam, load_real_note, query):
+    """Otherwise `score` says one thing, and `load` still follows the score in between."""
+    exam.runs[0] |= {n: [claim(n, stance="criticism")] for n in range(1, 6)}
+    assert musttry(*exam.write()).returncode == 1
+    for labelled in exam.labels[:5]:
+        labelled["mentions"][0]["stance"] = None
+    exam.labels += [label(n) for n in range(22, 27)]
+    exam.notes |= {n: f"Cafe {n} in Brookefield, pudi dosa ₹60" for n in range(22, 27)}
+    for run in exam.runs:
+        run |= {n: [claim(n)] for n in range(22, 27)}
+    assert musttry(*exam.write()).returncode == 0
+    del exam.labels[21:]
+    for labelled in exam.labels[:5]:
+        labelled["mentions"][0]["stance"] = "vouch"
+    result = musttry(*exam.write())
+
+    assert result.returncode == 1
+    assert "Saved 1 new score" in result.stdout
+    assert_load_refused(load_real_note(), query, "didn't pass")
+
+
+def test_stopping_a_score_midway_saves_nothing_and_is_logged(
+    start_musttry, wait_until_blocked, exam, query, database_url
+):
+    with psycopg.connect(database_url) as blocker:
+        blocker.execute("lock table musttry.extractor_scores in exclusive mode")
+        process = start_musttry(*exam.write())
+        wait_until_blocked(process, "musttry.extractor_scores")
+        process.send_signal(signal.SIGINT)
+        process.communicate(timeout=20)
+
+    assert process.returncode == 130
+    assert query("select status, error_message from musttry.pipeline_runs") == [
+        ("failed", "stopped before it finished")
+    ]
+    assert query("select count(*) from musttry.extractor_scores") == [(0,)]
+
+
 # What can't be scored
 
 
@@ -439,7 +521,22 @@ def test_a_run_with_a_malformed_answer_is_refused(musttry, exam, query):
 def test_the_same_run_given_twice_is_refused(musttry, exam, query):
     command, test_set, first, second, _ = exam.write()
 
-    assert_not_scored(musttry(command, test_set, first, second, first), query, "given twice")
+    assert_not_scored(musttry(command, test_set, first, second, first), query, "the same answers")
+
+
+def test_a_copy_of_a_run_is_refused(musttry, exam, query):
+    exam.runs[2] = exam.runs[1]
+
+    assert_not_scored(musttry(*exam.write()), query, "the same answers")
+
+
+def test_a_field_written_twice_in_the_labels_is_refused(musttry, exam, query):
+    arguments = exam.write()
+    path = arguments[1] / "labels.json"
+    twice = '"stance": "criticism", "stance": "vouch"'
+    path.write_text(path.read_text().replace('"stance": "vouch"', twice, 1))
+
+    assert_not_scored(musttry(*arguments), query, "same field twice")
 
 
 def test_answers_from_two_versions_are_refused(musttry, exam, query):
@@ -465,6 +562,13 @@ def test_a_test_set_that_is_too_small_is_refused(musttry, exam, query):
         pytest.param(
             lambda labels: labels[1]["mentions"][0].update(place=[]), "note 2", id="no spelling"
         ),
+        pytest.param(
+            lambda labels: labels[1]["mentions"][0].update(
+                dishes=[["dosa"], ["ghee dosa", "Dosa"]]
+            ),
+            "note 2",
+            id="one spelling for two dishes",
+        ),
     ],
 )
 def test_a_broken_test_set_is_refused(musttry, exam, query, spoil_labels, message):
@@ -475,3 +579,15 @@ def test_a_broken_test_set_is_refused(musttry, exam, query, spoil_labels, messag
 
 def test_two_runs_are_not_enough(musttry, exam):
     assert musttry(*exam.write()[:-1]).returncode != 0
+
+
+def test_the_runner_refuses_a_test_set_with_no_notes(tmp_path):
+    runner = Path(__file__).parent.parent / "evals" / "extract-vouches" / "run_test_set.py"
+    result = subprocess.run(
+        [sys.executable, runner, tmp_path / "missing", tmp_path / "runs"],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 1
+    assert "no notes" in result.stderr

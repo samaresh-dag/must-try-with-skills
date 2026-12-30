@@ -21,6 +21,8 @@ def _filled_in(text: str) -> str:
 
 
 FilledText = Annotated[str, AfterValidator(_filled_in)]
+StandIn = Annotated[str, Field(pattern=r"^PERSON_[1-9][0-9]*$")]
+Stance = Literal["vouch", "criticism", "neutral"]
 
 
 class Strict(BaseModel):
@@ -30,10 +32,10 @@ class Strict(BaseModel):
 
 
 class Claim(Strict):
-    person: Annotated[str, Field(pattern=r"^PERSON_[1-9][0-9]*$")] | None
+    person: StandIn | None
     place: FilledText | None
     area: FilledText | None
-    stance: Literal["vouch", "criticism", "neutral"]
+    stance: Stance
     dishes: list[FilledText]
     price_inr: int | None
     price_kind: Literal["dish", "per_person", "for_two"] | None
@@ -70,17 +72,17 @@ def read_answer(path: Path) -> Answer:
         raise MusttryError("the answer file can't be read") from None
     except ValidationError as error:
         raise MusttryError(_what_is_wrong(error)) from None
-    json.loads(content, object_pairs_hook=_refuse_repeats)
+    json.loads(content, object_pairs_hook=refuse_repeats)
     if path.stem != str(answer.raw_note_id):
         raise MusttryError("the answer's raw_note_id doesn't match its file name")
     return answer
 
 
-def _refuse_repeats(pairs: list[tuple[str, object]]) -> dict[str, object]:
+def refuse_repeats(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """JSON readers quietly keep the last copy of a repeated field, and lose the others."""
     fields = dict(pairs)
     if len(fields) < len(pairs):
-        raise MusttryError("the answer file has the same field twice")
+        raise MusttryError("the file has the same field twice")
     return fields
 
 

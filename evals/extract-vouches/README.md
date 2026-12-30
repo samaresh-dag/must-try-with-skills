@@ -38,5 +38,6 @@ test-set/
 - `place` and each dish list **every spelling that is right** (D71). Add one only when it names the same thing.
 - `place_given` is `true` when the place's name is written above the text. Notes where it's `false` also get their own place scores.
 - `"stance": null` means the owner hasn't labelled that mention, so it counts neither way (D72).
+- `"place": null` is for a place the note never names.
 
 **Whoever edits the skill must not have seen these notes or the disagreements that `score` prints.** Otherwise the skill can be tuned to the test, and the score stops meaning anything.

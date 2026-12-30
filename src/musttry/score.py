@@ -11,15 +11,24 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Self
 from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
 from musttry.errors import MusttryError
-from musttry.load import Answer, Claim, FilledText, Strict, read_answer
+from musttry.load import (
+    Answer,
+    Claim,
+    FilledText,
+    Stance,
+    StandIn,
+    Strict,
+    read_answer,
+    refuse_repeats,
+)
 
 RUNS = 3
 SMALLEST_TEST_SET = 21  # labelled mentions (D41); a pass on fewer would mean little
@@ -31,16 +40,24 @@ Spellings = Annotated[list[FilledText], Field(min_length=1)]
 class Mention(Strict):
     """What a person says about a place, as the owner read it.
 
-    Places and dishes list every spelling the owner accepts. A NULL stance means the owner
-    hasn't labelled this mention, so finding it is neither right nor wrong.
+    Places and dishes list every spelling the owner accepts; a NULL place is one the note
+    never names. A NULL stance means the owner hasn't labelled this mention, so finding it is
+    neither right nor wrong.
     """
 
-    person: Annotated[str, Field(pattern=r"^PERSON_[1-9][0-9]*$")] | None
-    place: Spellings
+    person: StandIn | None
+    place: Spellings | None
     area: FilledText | None
-    stance: Literal["vouch", "criticism", "neutral"] | None
+    stance: Stance | None
     dishes: list[Spellings]
     price_inr: int | None
+
+    @model_validator(mode="after")
+    def _keeps_dishes_apart(self) -> Self:
+        spellings = [name for dish in self.dishes for name in {_plain(s) for s in dish}]
+        if len(set(spellings)) < len(spellings):
+            raise ValueError("a spelling belongs to one dish, or the order would change the score")
+        return self
 
 
 class LabelledNote(Strict):
@@ -62,13 +79,13 @@ class TestSet:
         return sum(m.stance is not None for note in self.notes for m in note.mentions)
 
     @property
-    def notes_hash(self) -> str:
-        return _hash({str(note_id): text for note_id, text in self.texts.items()})
-
-    @property
     def test_set_hash(self) -> str:
-        labels = {str(note.note_id): note.model_dump(mode="json") for note in self.notes}
-        return _hash([self.notes_hash, labels])
+        return _hash(
+            {
+                str(note.note_id): [self.texts[note.note_id], note.model_dump(mode="json")]
+                for note in self.notes
+            }
+        )
 
 
 @dataclass(frozen=True)
@@ -169,8 +186,8 @@ class Score:
     results: list[Result]
     disagreements: list[str]  # quotes notes and labels: for the owner's screen only
     test_set_hash: str
-    notes_hash: str
     answers_hash: str
+    answers_by_note: dict[str, str]  # fingerprints of a note's text and of its 3 answers
 
     @property
     def passed(self) -> bool:
@@ -181,6 +198,7 @@ def read_test_set(folder: Path) -> TestSet:
     try:
         labels = (folder / "labels.json").read_bytes()
         notes = TypeAdapter(list[LabelledNote]).validate_json(labels)
+        json.loads(labels, object_pairs_hook=refuse_repeats)
         texts = {
             note.note_id: (folder / "notes" / f"{note.note_id}.txt").read_text(encoding="utf-8")
             for note in notes
@@ -205,8 +223,6 @@ def read_test_set(folder: Path) -> TestSet:
 
 
 def score_runs(test_set: TestSet, folders: list[Path]) -> Score:
-    if len({folder.resolve() for folder in folders}) < len(folders):
-        raise MusttryError("the same run was given twice")
     runs = [_read_run(test_set, folder, n) for n, folder in enumerate(folders, start=1)]
     versions = {answer.extractor_version for run in runs for answer in run.values()}
     if len(versions) > 1:
@@ -221,14 +237,21 @@ def score_runs(test_set: TestSet, folders: list[Path]) -> Score:
         _hash({str(note_id): answer.model_dump(mode="json") for note_id, answer in run.items()})
         for run in runs
     )
+    # Each claim quotes the note and explains its doubts in Claude's own words, so three real
+    # runs over a whole test set don't come out the same.
+    if len(set(answers)) < len(answers):
+        raise MusttryError("two runs hold exactly the same answers; was one given or copied twice?")
     return Score(
         extractor_version=versions.pop(),
         mentions=test_set.mentions,
         results=[Result(m, [run[m.name] for run in tallies]) for m in MEASURES],
         disagreements=disagreements,
         test_set_hash=test_set.test_set_hash,
-        notes_hash=test_set.notes_hash,
         answers_hash=_hash(answers),
+        answers_by_note={
+            _hash(text): _hash(sorted(_hash(run[note_id].model_dump(mode="json")) for run in runs))
+            for note_id, text in test_set.texts.items()
+        },
     )
 
 
@@ -301,7 +324,9 @@ def _score_run(
             if mention.stance is not None:
                 count_place("place_recall", id(mention) in found)
                 if id(mention) not in found:
-                    disagree(f"missed: {mention.place[0]} ({mention.person or 'unnamed'})")
+                    disagree(
+                        f"missed: {(mention.place or [None])[0]} ({mention.person or 'unnamed'})"
+                    )
 
     return {name: Tally(hits[name], totals[name]) for name in hits}
 
@@ -315,7 +340,7 @@ def _pair_up(claims: list[Claim], mentions: list[Mention]) -> list[tuple[Claim, 
     unused = list(mentions)
     for area_must_agree in (True, False):
         for position, claim in enumerate(claims):
-            if position in paired or claim.place is None:
+            if position in paired:
                 continue
             for mention in unused:
                 if (
@@ -329,7 +354,9 @@ def _pair_up(claims: list[Claim], mentions: list[Mention]) -> list[tuple[Claim, 
     return [(claim, paired.get(position)) for position, claim in enumerate(claims)]
 
 
-def _same_name(name: str, accepted: Iterable[str]) -> bool:
+def _same_name(name: str | None, accepted: Iterable[str] | None) -> bool:
+    if name is None or accepted is None:
+        return name is accepted
     return _plain(name) in {_plain(spelling) for spelling in accepted}
 
 
@@ -338,11 +365,10 @@ def _plain(text: str | None) -> str | None:
     if text is None:
         return None
     text = unicodedata.normalize("NFKC", text).casefold()
-    text = text.replace("'", "").replace("\u2019", "")  # so "Ravi's" is also "Ravis"
     # Letters, their marks (Kannada vowels are marks) and digits stay.
-    kept = "".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in text)
+    kept = "".join(c for c in text if unicodedata.category(c)[0] in "LMN")
     # A name made only of symbols would be left empty, and match any other such name.
-    return " ".join(kept.split()) or text
+    return kept or text
 
 
 def _hash(value: object) -> str:
@@ -355,20 +381,22 @@ def save_score(conn: psycopg.Connection, run_id: UUID, score: Score) -> bool:
     conn.execute("lock table musttry.extractor_scores in share row exclusive mode")
     earlier = conn.execute(
         """
-        select test_set_hash, answers_hash from musttry.extractor_scores
-        where extractor_version = %s and (test_set_hash = %s or results ->> 'notes_hash' = %s)
+        select test_set_hash, answers_hash, results -> 'answers_by_note'
+        from musttry.extractor_scores
+        where extractor_version = %s order by scored_at desc
         """,
-        (score.extractor_version, score.test_set_hash, score.notes_hash),
+        (score.extractor_version,),
     ).fetchall()
-    if any(answers != score.answers_hash for _, answers in earlier):
+    if any(_has_other_answers(score, answers, by_note) for _, answers, by_note in earlier):
         raise MusttryError(
             "other runs of this version were already scored on these notes, and the first ones "
             "count. If the skill changed, give it a new version"
         )
-    if any(test_set == score.test_set_hash for test_set, _ in earlier):
+    # Only the newest score counts, so going back to older labels has to be saved again.
+    if earlier and earlier[0][:2] == (score.test_set_hash, score.answers_hash):
         return False
     results = {
-        "notes_hash": score.notes_hash,
+        "answers_by_note": score.answers_by_note,
         "measures": [result.as_json() for result in score.results],
     }
     conn.execute(
@@ -388,6 +416,15 @@ def save_score(conn: psycopg.Connection, run_id: UUID, score: Score) -> bool:
         ),
     )
     return True
+
+
+def _has_other_answers(score: Score, answers_hash: str, by_note: dict[str, str]) -> bool:
+    """Notes may be added or taken out, but a note keeps the answers it was first scored with."""
+    if by_note == score.answers_by_note:  # the same answers, unless some moved to another run
+        return answers_hash != score.answers_hash
+    return any(
+        score.answers_by_note.get(note, answers) != answers for note, answers in by_note.items()
+    )
 
 
 def refuse_unless_passed(conn: psycopg.Connection, extractor_version: str) -> None:

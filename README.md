@@ -45,7 +45,7 @@ The first command starts one Claude Code session per note, 3 times over, on your
 
 ```sh
 uv run pytest              # each test gets its own empty database
-uv run ruff check src tests
+uv run ruff check src tests evals
 ```
 
 ## Agent skills
