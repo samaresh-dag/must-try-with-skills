@@ -7,6 +7,7 @@ database. Only the score is saved, and `load` accepts a version once its score p
 import hashlib
 import json
 import math
+import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -361,10 +362,12 @@ def _same_name(name: str | None, accepted: Iterable[str] | None) -> bool:
 
 
 def _plain(text: str | None) -> str | None:
-    """Ignore capitals, punctuation and spacing. Any other difference is a real one."""
+    """Ignore capitals, accents, spacing, punctuation and other symbols. Spelling still counts."""
     if text is None:
         return None
-    text = unicodedata.normalize("NFKC", text).casefold()
+    text = unicodedata.normalize("NFKD", text).casefold()
+    text = re.sub("[\u0300-\u036f]", "", text)  # accents, so "Café" is also "Cafe"
+    text = unicodedata.normalize("NFC", text)
     # Letters, their marks (Kannada vowels are marks) and digits stay.
     kept = "".join(c for c in text if unicodedata.category(c)[0] in "LMN")
     # A name made only of symbols would be left empty, and match any other such name.

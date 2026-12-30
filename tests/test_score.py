@@ -227,6 +227,7 @@ def test_notes_without_a_given_place_are_also_scored_on_their_own(musttry, exam,
         ("!!!", "???", False),
         ("Tea Time", "TeaTime", True),
         ("A.B.C", "ABC", True),
+        ("Café “Noir” #1", "cafe noir 1", True),
     ],
 )
 def test_names_match_apart_from_capitals_and_punctuation(
