@@ -308,7 +308,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | The skill can't be sure which model is running | Module 2 checks whether the skill can fix the model; otherwise the owner confirms it at `load` |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |
 | Swapping a name damages a place name ("Ravi's Dosa") | The owner checks the cleaned text; covered by a test |
-| Postgres's own server log can quote a whole refused row, note text included | Every `musttry` connection turns that off, and stops if it can't (D51); check it on the hosted database in #3 |
+| Postgres's own server log can quote a whole refused row, note text included | Every `musttry` connection turns that off, and stops if it can't (D51); the hosted database accepts the setting too (checked in #3) |
 | No backups until stage 2, and notes can't be re-fetched | A manual database dump after each collecting session in stage 1 |
 | Supabase pauses during a quiet week in stage 1 | The owner resumes it from the dashboard; stage 2 fixes it |
 | The old region box may cut off eastern Kadugodi | Check the edge in module 4 before setting the region |
@@ -336,6 +336,7 @@ Volumes marked * are estimates, not measurements.
 | Checked 2026-12-30 | Source |
 |---|---|
 | Supabase free: 500 MB database, 1 GB files, 5 GB egress; pauses after 1 week of inactivity | [Pricing](https://supabase.com/pricing) |
+| Hosted database: Mumbai (`ap-south-1`), Postgres 17.12, PostGIS 3.3.7 available. The local test database uses the same major version, 17 | Read-only queries on the project (#3) |
 | OpenFreeMap: no key or request limit; credit required; no uptime promise, and it may close without notice | [Home page](https://openfreemap.org), [terms](https://openfreemap.org/tos/) |
 | Compressed size: MapLibre 6.23.1 about 426 KB (script, worker and CSS); Leaflet's script 43 KB | Measured from unpkg with `gzip` |
 | Schedules in public repos stop after 60 days without activity | [GitHub docs](https://docs.github.com/actions/managing-workflow-runs/disabling-and-enabling-a-workflow) |
@@ -343,6 +344,5 @@ Volumes marked * are estimates, not measurements.
 | Still to check | When |
 |---|---|
 | Nominatim's usage rules | Module 4 |
-| Supabase's Postgres version, so tests use the same one | Module 1 |
 | GitHub Actions and Pages free limits for public repos | Modules 1 and 5a |
 | Google's rules on showing OSM pins | Only if v2 switches maps |

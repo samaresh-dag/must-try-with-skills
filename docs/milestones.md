@@ -63,7 +63,7 @@ It can be built any time after 5a, so it never holds up the data modules (D37).
 | Owner | Collect real notes about Whitefield places | They feed the first 20 Spots |
 | Owner | Label the test set by hand | **Done 2026-12-30:** 21 place mentions (D41) |
 | Owner + UI/UX lead | Prepare 3 design directions, starting from 2 or 3 Awwwards sites the owner loves | 5b needs one chosen; can happen during modules 1–4 |
-| Owner | Create a free Supabase project | First needed when module 1 goes beyond the test database |
+| Owner | Create a free Supabase project | **Created 2026-12-30** in Mumbai, Postgres 17 (#3). First needed when module 1 goes beyond the test database |
 
 ## After v1
 
