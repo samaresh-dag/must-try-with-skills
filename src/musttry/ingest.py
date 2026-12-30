@@ -15,7 +15,19 @@ from musttry.errors import MusttryError
 DEFAULT_PORTS = {"http": 80, "https": 443}
 # Added by sharing buttons and adverts. They never say which page is meant.
 TRACKING_PREFIXES = ("utm_",)
-TRACKING_PARAMS = {"fbclid", "gclid", "igsh", "igshid", "mc_cid", "mc_eid"}
+TRACKING_PARAMS = {
+    "fbclid",
+    "gclid",
+    "igsh",
+    "igshid",
+    "mc_cid",
+    "mc_eid",
+    "msclkid",
+    "gbraid",
+    "wbraid",
+}
+# Elsewhere "si" could be a real page number, so it is only dropped on YouTube.
+YOUTUBE_HOSTS = {"youtu.be", "youtube.com", "www.youtube.com", "m.youtube.com"}
 
 
 @dataclass(frozen=True)
@@ -47,15 +59,24 @@ def tidy_link(link: str) -> str:
         raise MusttryError("the source must be a web link starting with http:// or https://")
     if parts.username is not None or parts.password is not None:
         raise MusttryError("the source link contains a username or password; remove it")
+    on_youtube = host in YOUTUBE_HOSTS
+    if ":" in host:  # an IPv6 address needs its brackets back
+        host = f"[{host}]"
     if port not in (None, DEFAULT_PORTS[parts.scheme]):
         host = f"{host}:{port}"
-    query = "&".join(p for p in parts.query.split("&") if p and not _is_tracking(p))
-    return urlunsplit((parts.scheme, host, parts.path or "/", query, ""))
+    query = "&".join(p for p in parts.query.split("&") if p and not _is_tracking(p, on_youtube))
+    # "#comments" is a place on the page, but "#/post/2" is how some sites name the page itself.
+    fragment = parts.fragment if parts.fragment.startswith(("/", "!")) else ""
+    return urlunsplit((parts.scheme, host, parts.path or "/", query, fragment))
 
 
-def _is_tracking(param: str) -> bool:
+def _is_tracking(param: str, on_youtube: bool) -> bool:
     name = param.partition("=")[0].lower()
-    return name in TRACKING_PARAMS or name.startswith(TRACKING_PREFIXES)
+    return (
+        name in TRACKING_PARAMS
+        or name.startswith(TRACKING_PREFIXES)
+        or (on_youtube and name == "si")
+    )
 
 
 def read_text(path: Path) -> str:
@@ -67,7 +88,7 @@ def read_text(path: Path) -> str:
         raise MusttryError("the note file isn't UTF-8 text") from None
     except OSError:
         raise MusttryError("the note file can't be read") from None
-    if not text:
+    if not any(c.isprintable() and not c.isspace() for c in text):
         raise MusttryError("the note is empty")
     if "\x00" in text:
         raise MusttryError("the note contains a NUL character, which Postgres can't store")

@@ -3,6 +3,8 @@
 import traceback
 from pathlib import Path
 
+import psycopg
+
 
 class MusttryError(Exception):
     """A failure the owner can act on.
@@ -22,6 +24,8 @@ def safe_message(error: BaseException) -> str:
         return str(error)
     if isinstance(error, KeyboardInterrupt):
         return "stopped before it finished"
+    if isinstance(error, psycopg.errors.UndefinedTable):
+        return "the database tables are missing; run `supabase migration up`"
     here = Path(__file__).parent
     ours = [f for f in traceback.extract_tb(error.__traceback__) if Path(f.filename).parent == here]
     place = f" at {Path(ours[-1].filename).name}:{ours[-1].lineno}" if ours else ""

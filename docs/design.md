@@ -306,6 +306,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | The skill can't be sure which model is running | Module 2 checks whether the skill can fix the model; otherwise the owner confirms it at `load` |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |
 | Swapping a name damages a place name ("Ravi's Dosa") | The owner checks the cleaned text; covered by a test |
+| Postgres's own server log can quote a whole refused row, note text included | Our own log never does (D47); the server log must be dealt with in #5, before real notes |
 | No backups until stage 2, and notes can't be re-fetched | A manual database dump after each collecting session in stage 1 |
 | Supabase pauses during a quiet week in stage 1 | The owner resumes it from the dashboard; stage 2 fixes it |
 | The old region box may cut off eastern Kadugodi | Check the edge in module 4 before setting the region |

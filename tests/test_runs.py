@@ -52,6 +52,7 @@ def test_a_run_records_the_code_version(musttry, note, query):
     [
         pytest.param(None, [], "note file doesn't exist", id="missing file"),
         pytest.param(" \n ", [], "note is empty", id="empty note"),
+        pytest.param("\u200b\u2060", [], "note is empty", id="only invisible characters"),
         pytest.param(b"caf\xe9 secret", [], "isn't UTF-8", id="not utf-8"),
         pytest.param("a\x00b", [], "NUL", id="nul byte"),
         pytest.param(TEXT, ["--source", "ravi_92"], "http", id="not a link"),
@@ -119,6 +120,7 @@ def test_stopping_midway_saves_nothing_and_is_logged(stuck_ingest, query, stop):
 
     assert stuck_ingest.returncode == 130
     assert "stopped before it finished" in stderr
+    assert "musttry status" in stderr
     assert query(RUNS) == [("ingest", "failed", None, "stopped before it finished")]
     assert query("select count(*) from musttry.raw_notes") == [(0,)]
 
@@ -148,3 +150,13 @@ def test_an_unexpected_failure_is_logged_without_quoting_the_note(
         assert "CheckViolation" in message
         assert "Asha" not in message
         assert "blog.example" not in message
+
+
+@pytest.mark.parametrize("args", [["status"], ["ingest", "note.txt", "--source", LINK]])
+def test_missing_tables_say_how_to_create_them(musttry, database_url, args):
+    with psycopg.connect(database_url) as conn:
+        conn.execute("drop schema musttry cascade")
+    result = musttry(*args)
+
+    assert result.returncode == 1
+    assert "supabase migration up" in result.stderr

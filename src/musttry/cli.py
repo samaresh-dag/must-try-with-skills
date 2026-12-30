@@ -24,7 +24,8 @@ def main() -> int:
         with connect() as conn:
             args.run(conn, args)
     except KeyboardInterrupt as stop:
-        print(f"musttry: {safe_message(stop)}", file=sys.stderr)
+        # The stop may have landed just after the save, so point to the log for the truth.
+        print(f"musttry: {safe_message(stop)}; check `musttry status`", file=sys.stderr)
         return STOPPED
     except Exception as error:
         print(f"musttry: {safe_message(error)}", file=sys.stderr)
@@ -65,7 +66,8 @@ def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         saved = save_note(conn, run_id, note)
         counts.update(saved=int(saved), duplicate=int(not saved))
     if not saved:
-        print("This note was already saved. Nothing changed.")
+        detail = ", including its posted date" if note.posted_on else ""
+        print(f"This note was already saved. Nothing changed{detail}.")
         return
     print("Saved 1 new raw note.")
     if note.posted_on is None:

@@ -1,6 +1,8 @@
 # Secrets
 .env
 .env.*
+.envrc
+*.env
 *.pem
 *.key
 credentials*.json

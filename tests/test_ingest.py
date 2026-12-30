@@ -71,6 +71,13 @@ def test_two_ways_of_typing_an_accent_are_the_same_text(musttry, note, query):
         ("https://blog.example/p?utm_source=x&id=7&fbclid=abc", "https://blog.example/p?id=7"),
         ("https://blog.example/p?utm_medium=x", "https://blog.example/p"),
         ("https://blog.example/p#comments", "https://blog.example/p"),
+        ("https://app.example/#/post/2", "https://app.example/#/post/2"),
+        ("https://app.example/#!post/2", "https://app.example/#!post/2"),
+        ("https://youtu.be/abc?si=XYZ&t=9", "https://youtu.be/abc?t=9"),
+        ("https://www.youtube.com/watch?v=abc&si=XYZ", "https://www.youtube.com/watch?v=abc"),
+        ("https://blog.example/p?si=7", "https://blog.example/p?si=7"),
+        ("https://blog.example/p?msclkid=a&gbraid=b&wbraid=c", "https://blog.example/p"),
+        ("http://[::1]:80/p", "http://[::1]/p"),
         ("https://blog.example:443/p", "https://blog.example/p"),
         ("https://blog.example", "https://blog.example/"),
         ("https://blog.example/p?q=a%20b&empty=", "https://blog.example/p?q=a%20b&empty="),
@@ -113,3 +120,11 @@ def test_the_database_refuses_to_change_a_raw_note(musttry, note, query, databas
         conn.execute(change)
 
     assert query("select cleaned_text from musttry.raw_notes") == [(TEXT,)]
+
+
+def test_a_date_given_for_a_saved_note_is_not_silently_dropped(musttry, note, query):
+    musttry("ingest", note(TEXT), "--source", LINK)
+    result = musttry("ingest", note(TEXT), "--source", LINK, "--posted-on", "2026-11-02")
+
+    assert query("select posted_on from musttry.raw_notes") == [(None,)]
+    assert "Nothing changed, including its posted date" in result.stdout
