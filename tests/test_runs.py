@@ -108,7 +108,7 @@ def stuck_ingest(start_musttry, wait_until_blocked, note, database_url):
         yield process
 
 
-@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
+@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_stopping_midway_saves_nothing_and_is_logged(stuck_ingest, query, stop):
     stuck_ingest.send_signal(stop)
     _, stderr = stuck_ingest.communicate(timeout=20)

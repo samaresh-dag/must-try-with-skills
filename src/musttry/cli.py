@@ -21,8 +21,10 @@ SHORTEST_SECRET = 32
 
 def main() -> int:
     args = _parse_args()
-    # Python already turns Ctrl-C into KeyboardInterrupt. Treat a polite kill the same way.
+    # Python already turns Ctrl-C into KeyboardInterrupt. Treat a polite kill, and closing the
+    # terminal window, the same way.
     signal.signal(signal.SIGTERM, signal.default_int_handler)
+    signal.signal(signal.SIGHUP, signal.default_int_handler)
     try:
         with connect() as conn:
             args.run(conn, args)
