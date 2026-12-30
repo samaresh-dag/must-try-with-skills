@@ -292,7 +292,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 ## 11. Observability
 
-- Every command writes a `pipeline_runs` row: start, end, status, counts and code version.
+- Every command that does work writes a `pipeline_runs` row: start, end, status, counts and code version. `status` only looks, so it isn't logged (D44).
 - Every check writes its observed value and its limit.
 - `musttry status` shows recent runs, waiting Candidates and reject reasons.
 - **Stage 2** adds an outside alert for jobs that fail **or never start**, a keep-alive, and encrypted backups with a restore test.

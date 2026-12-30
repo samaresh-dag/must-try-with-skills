@@ -1,0 +1,26 @@
+[project]
+name = "musttry"
+version = "0.1.0"
+description = "Hyper-local must-try food finder: the pipeline command line"
+requires-python = ">=3.14"
+dependencies = ["psycopg[binary]>=3.2"]
+
+[project.scripts]
+musttry = "musttry.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

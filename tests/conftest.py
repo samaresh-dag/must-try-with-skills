@@ -1,0 +1,128 @@
+"""Every test gets its own empty database, built from the real migration files."""
+
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+import psycopg
+import pytest
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+REPO = Path(__file__).parent.parent
+MIGRATIONS = sorted((REPO / "supabase" / "migrations").glob("*.sql"))
+SERVER_URL = os.environ.get(
+    "MUSTTRY_TEST_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+)
+MUSTTRY = Path(sys.executable).parent / "musttry"
+
+# The tests create and drop databases, so they must never point at the hosted project.
+if conninfo_to_dict(SERVER_URL).get("host") not in {"127.0.0.1", "localhost"}:
+    raise pytest.UsageError("MUSTTRY_TEST_DATABASE_URL must point at this machine")
+
+
+def _create_database(name: str, template: str = "template1") -> str:
+    with psycopg.connect(SERVER_URL, autocommit=True) as conn:
+        conn.execute(
+            sql.SQL("create database {} template {}").format(
+                sql.Identifier(name), sql.Identifier(template)
+            )
+        )
+    return make_conninfo(SERVER_URL, dbname=name)
+
+
+def _drop_database(name: str) -> None:
+    with psycopg.connect(SERVER_URL, autocommit=True) as conn:
+        conn.execute(sql.SQL("drop database {} with (force)").format(sql.Identifier(name)))
+
+
+@pytest.fixture(scope="session")
+def template_database():
+    name = f"musttry_template_{uuid.uuid4().hex[:8]}"
+    url = _create_database(name)
+    try:
+        for migration in MIGRATIONS:
+            with psycopg.connect(url) as conn:
+                conn.execute(migration.read_text())
+        yield name
+    finally:
+        _drop_database(name)
+
+
+@pytest.fixture
+def database_url(template_database):
+    name = f"musttry_test_{uuid.uuid4().hex[:8]}"
+    url = _create_database(name, template_database)
+    try:
+        yield url
+    finally:
+        _drop_database(name)
+
+
+@pytest.fixture
+def query(database_url):
+    """Read what was really saved, on a separate connection."""
+
+    def run(statement: str, *params):
+        with psycopg.connect(database_url) as conn:
+            return conn.execute(statement, params).fetchall()
+
+    return run
+
+
+@pytest.fixture
+def musttry_env(database_url):
+    return {**os.environ, "MUSTTRY_DATABASE_URL": database_url}
+
+
+@pytest.fixture
+def musttry(musttry_env):
+    """Run the real command the way the owner does."""
+
+    def run(*args, **env):
+        return subprocess.run(
+            [MUSTTRY, *map(str, args)],
+            env={**musttry_env, **env},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    return run
+
+
+@pytest.fixture
+def start_musttry(musttry_env):
+    """Start the command without waiting, so a test can stop it midway."""
+    started = []
+
+    def start(*args):
+        process = subprocess.Popen(
+            [MUSTTRY, *map(str, args)],
+            env=musttry_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        started.append(process)
+        return process
+
+    yield start
+    for process in started:
+        if process.poll() is None:
+            process.kill()
+        process.communicate()
+
+
+@pytest.fixture
+def note(tmp_path):
+    """Write an invented note to a file."""
+
+    def write(text: str | bytes, name: str = "note.txt") -> Path:
+        path = tmp_path / name
+        path.write_bytes(text if isinstance(text, bytes) else text.encode())
+        return path
+
+    return write
