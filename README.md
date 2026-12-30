@@ -10,17 +10,21 @@ You need [uv](https://docs.astral.sh/uv/), Docker and the [Supabase CLI](https:/
 
 ```sh
 supabase db start          # local Postgres 17 + PostGIS, with the tables created
-echo 'MUSTTRY_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres' > .env
+echo 'MUSTTRY_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres' >> .env
+echo "MUSTTRY_HASH_SECRET=$(openssl rand -hex 32)" >> .env    # once only; see below
 
-uv run --env-file .env musttry ingest notes/tiffins.txt --source https://blog.example/tiffins --posted-on 2026-11-02
+uv run --env-file .env musttry ingest notes/tiffins.txt --source https://blog.example/tiffins \
+  --posted-on 2026-11-02 --people ravi_92,meera_k --keep "Ravi's Dosa"
 uv run --env-file .env musttry status
 ```
 
 If the database was already running when a new migration arrived, apply it with `supabase migration up`.
 
-Keep notes in `notes/`, Claude's answers in `answers/` and database dumps in `backups/`. Git ignores those folders.
+**Names.** List everyone named in the note with `--people`. Each becomes `PERSON_1`, `PERSON_2`…, and you confirm the text before it is saved. `--keep` protects a place named after a person. A name you don't list is **not** swapped, so read the text before you say yes.
 
-**Invented notes only for now.** Names aren't swapped out until the next ticket (#5).
+**The secret.** `MUSTTRY_HASH_SECRET` scrambles names into IDs. Keep a copy outside this laptop. If it changes or is lost, everyone looks like a new person.
+
+**Folders.** Keep pasted notes in `notes/`; the cleaned copies for Claude go to `cleaned/`, Claude's answers to `answers/` and database dumps to `backups/`. Git ignores all four. Your file in `notes/` still holds the real names, so delete it when you no longer need it. Your shell history also keeps what you typed after `--people`.
 
 ```sh
 uv run pytest              # each test gets its own empty database

@@ -98,7 +98,7 @@ def test_the_posted_date_is_saved_when_given(musttry, note, query):
 
     assert result.returncode == 0, result.stderr
     assert query("select posted_on::text from musttry.raw_notes") == [("2026-11-02",)]
-    assert "date" not in result.stdout
+    assert "posted date is unknown" not in result.stdout
 
 
 def test_a_missing_posted_date_stays_unknown_and_is_pointed_out(musttry, note, query):
@@ -113,7 +113,7 @@ def test_a_missing_posted_date_stays_unknown_and_is_pointed_out(musttry, note, q
     [
         "update musttry.raw_notes set cleaned_text = 'changed'",
         "delete from musttry.raw_notes",
-        "truncate musttry.raw_notes",
+        "truncate musttry.raw_notes cascade",
     ],
 )
 def test_the_database_refuses_to_change_a_raw_note(musttry, note, query, database_url, change):

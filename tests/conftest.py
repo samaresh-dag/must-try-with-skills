@@ -73,18 +73,29 @@ def query(database_url):
 
 
 @pytest.fixture
-def musttry_env(database_url):
-    return {**os.environ, "MUSTTRY_DATABASE_URL": database_url}
+def cleaned_dir(tmp_path):
+    return tmp_path / "cleaned"
+
+
+@pytest.fixture
+def musttry_env(database_url, cleaned_dir):
+    return {
+        **os.environ,
+        "MUSTTRY_DATABASE_URL": database_url,
+        "MUSTTRY_HASH_SECRET": "only-for-tests-" * 3,
+        "MUSTTRY_CLEANED_DIR": str(cleaned_dir),
+    }
 
 
 @pytest.fixture
 def musttry(musttry_env):
-    """Run the real command the way the owner does."""
+    """Run the real command the way the owner does, confirming the text unless told not to."""
 
-    def run(*args, **env):
+    def run(*args, answer="y\n", **env):
         return subprocess.run(
             [MUSTTRY, *map(str, args)],
             env={**musttry_env, **env},
+            input=answer,
             capture_output=True,
             text=True,
             timeout=30,
@@ -99,13 +110,18 @@ def start_musttry(musttry_env):
     started = []
 
     def start(*args):
+        answer, typed = os.pipe()
+        os.write(typed, b"y\n")
+        os.close(typed)
         process = subprocess.Popen(
             [MUSTTRY, *map(str, args)],
             env=musttry_env,
+            stdin=answer,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )
+        os.close(answer)
         started.append(process)
         return process
 

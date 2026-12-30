@@ -17,6 +17,7 @@ data/
 
 # Notes, Claude's answers and backups: real people's words, never public
 notes/
+cleaned/
 answers/
 backups/
 *.txt

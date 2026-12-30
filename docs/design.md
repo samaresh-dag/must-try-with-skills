@@ -183,7 +183,7 @@ erDiagram
 | Table | Module | Holds | Key rule |
 |---|---|---|---|
 | `raw_notes` | 1 | Cleaned text, source, dates | Never updated or deleted |
-| `vouchers` | 1 | Scrambled ID per person per source, plus at most one unnamed Voucher per source | No names |
+| `vouchers` | 1 | Scrambled ID per person per site (D52), plus one unnamed Voucher per source | No names |
 | `note_people` | 1 | `PERSON_1` → Voucher, per note | Never sent to Claude |
 | `pipeline_runs` | 1 | One row per command run | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version |
@@ -196,6 +196,8 @@ erDiagram
 | `phone_book_loads`, `phone_book_places` | 6 | OSM snapshots with change history | Private |
 
 **Candidate states:** `pending`, `needs_dish`, `rejected`, `superseded`, `approved`.
+
+**The same username on one site** is one Voucher, however many pages it posts on (D52).
 
 **The same person on two sites** counts as two Vouchers. We can't link them, and we don't try to.
 

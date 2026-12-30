@@ -1,4 +1,4 @@
-"""Save a pasted note as a permanent, unchangeable copy."""
+"""Save a pasted note, with names already swapped out, as a permanent copy."""
 
 import hashlib
 import unicodedata
@@ -11,6 +11,7 @@ from uuid import UUID
 import psycopg
 
 from musttry.errors import MusttryError
+from musttry.people import Swapped, person_hash, refuse_names_in_link, swap_names
 
 DEFAULT_PORTS = {"http": 80, "https": 443}
 # Added by sharing buttons and adverts. They never say which page is meant.
@@ -37,14 +38,19 @@ TRACKING_PARAMS_BY_HOST = {
     "www.google.com": GOOGLE_MAPS,
     "maps.google.com": GOOGLE_MAPS,
 }
+# The same page served to a phone or in an old layout. The people on it are the same.
+SAME_SITE_PREFIXES = ("www.", "m.", "old.", "new.")
 
 
 @dataclass(frozen=True)
 class Note:
+    """A note that is safe to save: it holds stand-ins and scrambled IDs, never names."""
+
     source_type: str
     source_id: str
     text: str
     posted_on: date | None
+    people: dict[str, str]  # stand-in -> scrambled ID
 
     @property
     def content_hash(self) -> str:
@@ -112,17 +118,34 @@ def read_posted_on(value: str | None) -> date | None:
     return posted_on
 
 
-def read_note(path: Path, link: str, posted_on: str | None) -> Note:
-    return Note(
+def site_of(link: str) -> str:
+    host = urlsplit(link).hostname
+    for prefix in SAME_SITE_PREFIXES:
+        host = host.removeprefix(prefix)
+    return host
+
+
+def read_note(
+    path: Path, link: str, posted_on: str | None, people: list[str], keep: list[str], secret: str
+) -> tuple[Note, Swapped]:
+    source_id = tidy_link(link)
+    refuse_names_in_link(source_id, people)
+    swapped = swap_names(read_text(path), people, keep)
+    site = site_of(source_id)
+    note = Note(
         source_type="web",
-        source_id=tidy_link(link),
-        text=read_text(path),
+        source_id=source_id,
+        text=swapped.text,
         posted_on=read_posted_on(posted_on),
+        people={
+            stand_in: person_hash(secret, site, name) for stand_in, name in swapped.names.items()
+        },
     )
+    return note, swapped
 
 
-def save_note(conn: psycopg.Connection, run_id: UUID, note: Note) -> bool:
-    """Save the note, or return False if this exact snapshot is already there."""
+def save_note(conn: psycopg.Connection, run_id: UUID, note: Note) -> tuple[UUID, bool]:
+    """Save the note and its people. Returns its ID, and False if it was already there."""
     inserted = conn.execute(
         """
         insert into musttry.raw_notes
@@ -133,4 +156,71 @@ def save_note(conn: psycopg.Connection, run_id: UUID, note: Note) -> bool:
         """,
         (note.source_type, note.source_id, note.content_hash, note.text, note.posted_on, run_id),
     ).fetchone()
-    return inserted is not None
+    if inserted is None:
+        return _find_saved(conn, note), False
+
+    [raw_note_id] = inserted
+    site = site_of(note.source_id)
+    # Always the same order, so two runs adding the same people can't block each other.
+    for stand_in, scrambled in sorted(note.people.items(), key=lambda person: person[1]):
+        _add_person(conn, run_id, raw_note_id, stand_in, site, scrambled)
+    _add_person(conn, run_id, raw_note_id, None, note.source_id, None)  # the unnamed people
+    return raw_note_id, True
+
+
+def _find_saved(conn: psycopg.Connection, note: Note) -> UUID:
+    rows = conn.execute(
+        """
+        select raw_note_id, p.stand_in, v.person_hash
+        from musttry.raw_notes
+        left join musttry.note_people p using (raw_note_id)
+        left join musttry.vouchers v using (voucher_id)
+        where source_type = %s and source_id = %s and content_hash = %s
+        """,
+        (note.source_type, note.source_id, note.content_hash),
+    ).fetchall()
+    # "ravi: agreed!" and "meera: agreed!" both become "PERSON_1: agreed!".
+    if {stand_in: scrambled for _, stand_in, scrambled in rows if stand_in} != note.people:
+        raise MusttryError(
+            "this text is already saved from this link, but with different people. Paste more of "
+            "the page so the notes differ, and check that MUSTTRY_HASH_SECRET hasn't changed"
+        )
+    return rows[0][0]
+
+
+def _add_person(
+    conn: psycopg.Connection,
+    run_id: UUID,
+    raw_note_id: UUID,
+    stand_in: str | None,
+    scope: str,
+    scrambled: str | None,
+) -> None:
+    conn.execute(
+        """
+        insert into musttry.vouchers (scope, person_hash, run_id) values (%s, %s, %s)
+        on conflict on constraint one_voucher_per_person do nothing
+        """,
+        (scope, scrambled, run_id),
+    )
+    conn.execute(
+        """
+        insert into musttry.note_people (raw_note_id, stand_in, voucher_id)
+        select %s, %s, voucher_id from musttry.vouchers
+        where scope = %s and person_hash is not distinct from %s
+        """,
+        (raw_note_id, stand_in, scope, scrambled),
+    )
+
+
+def write_cleaned_file(folder: Path, raw_note_id: UUID, text: str) -> Path:
+    """Write the file Claude will read. It appears complete or not at all."""
+    path = folder / f"{raw_note_id}.txt"
+    unfinished = path.with_suffix(".tmp")
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        unfinished.write_text(text, encoding="utf-8", newline="")
+        unfinished.replace(path)
+    except OSError:
+        raise MusttryError("can't write the cleaned note file") from None
+    return path

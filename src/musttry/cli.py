@@ -9,11 +9,13 @@ from pathlib import Path
 import psycopg
 
 from musttry.errors import MusttryError, safe_message
-from musttry.ingest import read_note, save_note
+from musttry.ingest import Note, read_note, save_note, write_cleaned_file
+from musttry.people import parse_people
 from musttry.runs import logged_run, recent_runs
 
 FAILED = 1
 STOPPED = 130  # what shells report after Ctrl-C
+SHORTEST_SECRET = 32
 
 
 def main() -> int:
@@ -41,6 +43,14 @@ def _parse_args() -> argparse.Namespace:
     ingest.add_argument("note", type=Path, help="text file holding the note")
     ingest.add_argument("--source", required=True, metavar="LINK", help="where it was posted")
     ingest.add_argument("--posted-on", metavar="YYYY-MM-DD", help="when it was posted, if known")
+    ingest.add_argument("--people", metavar="NAME,NAME", help="everyone named in the note")
+    ingest.add_argument(
+        "--keep",
+        action="append",
+        default=[],
+        metavar="PLACE",
+        help="a place name that contains a person's name, such as \"Ravi's Dosa\"",
+    )
     ingest.set_defaults(run=_ingest)
 
     status = commands.add_parser("status", help="show recent runs")
@@ -68,10 +78,17 @@ def connect() -> psycopg.Connection:
 
 
 def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    people = parse_people(args.people)
     with logged_run(conn, "ingest") as (run_id, counts):
-        note = read_note(args.note, args.source, args.posted_on)
-        saved = save_note(conn, run_id, note)
+        secret = _hash_secret() if people else ""
+        note, swapped = read_note(args.note, args.source, args.posted_on, people, args.keep, secret)
+        _confirm(note, swapped.leftovers)
+        raw_note_id, saved = save_note(conn, run_id, note)
+        # Written before the commit, so a file that can't be written saves nothing at all.
+        folder = Path(os.environ.get("MUSTTRY_CLEANED_DIR") or "cleaned")
+        cleaned_file = write_cleaned_file(folder, raw_note_id, note.text)
         counts.update(saved=int(saved), duplicate=int(not saved))
+    print(f"Cleaned note: {cleaned_file}")
     if not saved:
         detail = ", including its posted date" if note.posted_on else ""
         print(f"This note was already saved. Nothing changed{detail}.")
@@ -79,6 +96,36 @@ def _ingest(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     print("Saved 1 new raw note.")
     if note.posted_on is None:
         print("Its posted date is unknown, and can't be added later. Use --posted-on next time.")
+
+
+def _hash_secret() -> str:
+    secret = os.environ.get("MUSTTRY_HASH_SECRET", "")
+    if len(secret) < SHORTEST_SECRET:
+        raise MusttryError(
+            f"MUSTTRY_HASH_SECRET must be set, with at least {SHORTEST_SECRET} characters; "
+            "see the README"
+        )
+    return secret
+
+
+def _confirm(note: Note, leftovers: list[str]) -> None:
+    print("--- This is what will be saved, for good ---")
+    print(_visible(note.text))
+    print("--- end ---")
+    print(f"{len(note.people)} listed people were swapped out. Look for any name still there.")
+    if leftovers:
+        print("Check these words, which contain a listed name:", _visible(", ".join(leftovers)))
+    try:
+        answer = input("Save it? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        raise MusttryError("not confirmed, so nothing was saved")
+
+
+def _visible(text: str) -> str:
+    """Spell out hidden characters: some can hide a name from the person checking."""
+    return "".join(c if c.isprintable() or c in "\n\t" else f"\\u{ord(c):04x}" for c in text)
 
 
 def _status(conn: psycopg.Connection, args: argparse.Namespace) -> None:
