@@ -1,7 +1,7 @@
 """`musttry review`: the owner approves a Candidate as a new Spot. All notes are invented."""
 
 import pytest
-from samples import claim
+from samples import LINK, claim
 
 PIN = "12.9661,77.7169"
 
@@ -119,7 +119,7 @@ def test_the_owner_sees_the_claim_and_a_map_link_before_saying_yes(musttry, cand
     result = musttry("review", candidate(), "--pin", PIN, "--dish", "Vada", answer="n\n")
 
     assert result.returncode == 1
-    for shown in ("Asha Tiffins, Brookefield", "Pudi dosa", "60 (dish)", "You add: Vada"):
+    for shown in ("Asha Tiffins, Brookefield", "Pudi dosa", "60 (dish)", "You add: Vada", LINK):
         assert shown in result.stdout
     assert "openstreetmap.org/?mlat=12.9661&mlon=77.7169" in result.stdout
     assert "nothing was saved" in result.stderr

@@ -345,6 +345,7 @@ def _show_candidate(candidate: Found) -> None:
     if candidate.unsure_reason:
         print(f"Unsure: {_one_line(candidate.unsure_reason)}")
     print(f"Quote: {_one_line(candidate.evidence)}")
+    print(f"Source: {_one_line(candidate.source_id)}")
 
 
 def _hash_secret() -> str:

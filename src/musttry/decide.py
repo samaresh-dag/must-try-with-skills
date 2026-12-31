@@ -27,6 +27,7 @@ class Found:
     price_kind: str | None
     unsure_reason: str | None
     evidence: str
+    source_id: str
 
 
 def find_candidate(conn: psycopg.Connection, typed_id: str) -> Found:
@@ -38,8 +39,9 @@ def find_candidate(conn: psycopg.Connection, typed_id: str) -> Found:
             found = cursor.execute(
                 """
                 select candidate_id, state in ('pending', 'needs_dish') as waiting, place, area,
-                    stance, dishes, price_inr, price_kind, unsure_reason, evidence
-                from musttry.candidates
+                    stance, dishes, price_inr, price_kind, unsure_reason, evidence, source_id
+                from musttry.candidates join musttry.extractions using (extraction_id)
+                    join musttry.raw_notes using (raw_note_id)
                 where starts_with(candidate_id::text, %s)
                 limit 2
                 """,

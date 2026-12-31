@@ -1,10 +1,14 @@
 """What stays true of live Spots, whoever writes to the database. All notes are invented."""
 
 import time
+import unicodedata
+from itertools import chain
 
 import psycopg
 import pytest
 from samples import CLAIM, LINK, TEXT, VERSION, write_answer
+
+from musttry.names import plain
 
 V2 = "claude-opus-5-6@skill-v2"
 PIN = "12.9661,77.7169"
@@ -77,20 +81,22 @@ def test_an_approval_is_recorded_with_before_and_after(live_spot, query):
     [(event_type, candidate_id, before, after)] = query(
         "select event_type, candidate_id::text, before, after from musttry.spot_events"
     )
-    [(vouch_id,)] = query("select vouch_id::text from musttry.vouches")
-
     assert (event_type, candidate_id, before) == ("approved_new", live_spot, None)
-    assert after == {
-        "name": "Asha Tiffins",
-        "area": "Brookefield",
-        "region": "bengaluru",
-        "latitude": 12.9661,
-        "longitude": 77.7169,
-        "price_inr": 60,
-        "price_kind": "dish",
-        "dishes": [{"dish": "Pudi dosa", "supplied_by": "note"}],
-        "vouches": [vouch_id],
-    }
+    [dish], [vouch] = after.pop("dishes"), after.pop("vouches")
+    assert (
+        after.items()
+        >= {
+            "name": "Asha Tiffins",
+            "area": "Brookefield",
+            "region": "bengaluru",
+            "latitude": 12.9661,
+            "longitude": 77.7169,
+            "price_inr": 60,
+            "price_kind": "dish",
+        }.items()
+    )
+    assert (dish["dish"], dish["supplied_by"]) == ("Pudi dosa", "note")
+    assert (vouch["source_id"], vouch["candidate_id"]) == (LINK, live_spot)
 
 
 @pytest.mark.parametrize(
@@ -129,6 +135,13 @@ def test_the_database_refuses_to_rewrite_history(live_spot, database_url, statem
         " from musttry.spot_dishes",
         "update musttry.spot_dishes set dish = 'Vada'",
         "delete from musttry.vouches",
+        "update musttry.spots set created_at = now() - interval '1 day'",
+        "update musttry.vouches set source_id = 'https://blog.example/another'",
+        # a history that isn't true
+        "insert into musttry.spot_events (spot_id, event_type, before, after, run_id)"
+        " select spot_id, 'renamed', after, '{}', run_id from musttry.spot_events",
+        # a region that no longer holds its Spots
+        "update musttry.regions set bounds = extensions.st_makeenvelope(0, 0, 1, 1, 4326)",
     ],
 )
 def test_the_database_refuses_an_incomplete_or_unrecorded_change(
@@ -199,6 +212,7 @@ def test_a_reread_with_no_dish_does_not_ask_again_after_the_owner_added_one(
         ({"dishes": ["Vada"]}, True),
         ({"dishes": ["Vada"], "place": "ASHA  tiffins!"}, True),
         ({"dishes": ["Vada"], "place": "Ásha Tiffins"}, True),
+        ({"dishes": ["Vada"], "place": "Asha\u200b Tiffins"}, True),  # a hidden space
         ({"area": None}, True),
         ({"area": "Kadugodi"}, False),  # another branch
         ({"place": "Malli Mane"}, False),
@@ -260,3 +274,48 @@ def test_approving_at_the_same_moment_gives_one_spot(
 
     assert query("select count(*) from musttry.spots") == [(1,)]
     assert query("select count(*) from musttry.vouches") == [(1,)]
+
+
+def test_two_changes_at_once_cannot_leave_a_spot_without_a_dish(
+    musttry, load, candidate_of, database_url, query
+):
+    load(VERSION, CLAIM)
+    musttry("review", candidate_of(VERSION), "--pin", PIN, "--dish", "Vada")
+    remove = "delete from musttry.spot_dishes where dish = %s"
+    record = (
+        "select musttry.record_spot_event(spot_id, 'dish_removed', null, run_id) from musttry.spots"
+    )
+    with psycopg.connect(database_url) as first, psycopg.connect(database_url) as second:
+        first.execute(remove, ("Vada",))
+        first.execute(record)
+        second.execute(remove, ("Pudi dosa",))
+        second.execute("set lock_timeout = '300ms'")
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            second.execute(record)  # it has to wait for the first change
+        second.rollback()
+        first.commit()
+        second.execute(remove, ("Pudi dosa",))
+        second.execute(record)
+        with pytest.raises(psycopg.errors.CheckViolation):
+            second.commit()
+
+    assert query("select dish from musttry.spot_dishes") == [("Pudi dosa",)]
+
+
+def test_the_database_compares_names_as_the_code_does(query):
+    """names.py has the same rule, so the two must agree about anything a note may hold."""
+    latin, indian = range(0x01, 0x250), range(0x900, 0xE00)
+    symbols, emoji = range(0x2000, 0x2C00), range(0x1F000, 0x1FB00)
+    characters = map(chr, chain(latin, indian, symbols, emoji))
+    texts = [f"a{c}b" for c in characters if unicodedata.category(c) != "Cn"]  # Cn: unassigned
+    texts += ["Straße", "ΣΑΣ", "ಕ್\u200cಲಬ್", "!!!", "Café", "Ásha  Tiffins!", "\ufeffAsha"]
+    in_database = query(
+        "select musttry.plain_name(typed) from unnest(%s::text[]) with ordinality as t(typed, n)"
+        " order by n",
+        texts,
+    )
+    differing = [
+        typed for typed, (saved,) in zip(texts, in_database, strict=True) if plain(typed) != saved
+    ]
+
+    assert differing == []

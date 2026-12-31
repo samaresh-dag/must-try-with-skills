@@ -86,7 +86,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 
 **3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
-**4. Approve.** `musttry review` shows the claim and the pin as a map link. Proposed pins (#11) and similar Spots nearby (#12) come next. The owner approves the first as a **new Spot** and the second as a **match** to it.
+**4. Approve.** `musttry review` shows the claim, its source and the pin as a map link. Proposed pins (#11) and similar Spots nearby (#12) come next. The owner approves the first as a **new Spot** and the second as a **match** to it.
 
 **5. Show.** The card reads: *Asha Tiffins · Pudi dosa · Best value · 2 vouchers · last vouched 3 weeks ago*.
 

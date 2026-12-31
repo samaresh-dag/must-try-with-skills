@@ -115,27 +115,42 @@ create trigger spots_stay_in_their_region
 before insert or update on musttry.spots
 for each row execute function musttry.keep_the_pin_in_its_region();
 
+create function musttry.keep_spots_in_a_changed_region() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+    if exists (
+        select from musttry.spots s
+        where s.region = new.region
+            and not extensions.st_covers(new.bounds, s.pin::extensions.geometry)
+    ) then
+        raise exception 'the region would leave out a Spot' using errcode = 'check_violation';
+    end if;
+    return null;
+end;
+$$;
+
+create trigger regions_keep_their_spots
+after update on musttry.regions
+for each row execute function musttry.keep_spots_in_a_changed_region();
+
+-- It takes every column, so one added later is in the history without anyone remembering it.
+-- Times are written in UTC, or the same Spot would look different to another connection.
 create function musttry.spot_as_json(chosen_spot uuid) returns jsonb
 language sql stable
 set search_path = ''
+set timezone = 'UTC'
 as $$
-    select jsonb_build_object(
-        'name', s.name,
-        'area', s.area,
-        'region', s.region,
+    select to_jsonb(s) - 'pin' || jsonb_build_object(
         'latitude', extensions.st_y(s.pin::extensions.geometry),
         'longitude', extensions.st_x(s.pin::extensions.geometry),
-        'price_inr', s.price_inr,
-        'price_kind', s.price_kind,
         'dishes', (
-            select coalesce(
-                jsonb_agg(jsonb_build_object('dish', d.dish, 'supplied_by', d.supplied_by)
-                    order by d.dish),
-                '[]')
+            select coalesce(jsonb_agg(to_jsonb(d) order by d.dish), '[]')
             from musttry.spot_dishes d where d.spot_id = s.spot_id
         ),
         'vouches', (
-            select coalesce(jsonb_agg(v.vouch_id order by v.vouch_id), '[]')
+            select coalesce(jsonb_agg(to_jsonb(v) order by v.vouch_id), '[]')
             from musttry.vouches v where v.spot_id = s.spot_id
         )
     )
@@ -160,6 +175,8 @@ create function musttry.record_spot_event(
 language sql
 set search_path = ''
 as $$
+    -- Changes to one Spot take turns. Otherwise two could each remove a different last dish.
+    select from musttry.spots s where s.spot_id = chosen_spot for no key update;
     insert into musttry.spot_events (spot_id, event_type, before, after, candidate_id, run_id)
     values (chosen_spot, what_happened, musttry.newest_record(chosen_spot),
         musttry.spot_as_json(chosen_spot), by_candidate, by_run)
@@ -178,7 +195,7 @@ begin
             raise exception 'a Spot needs at least one dish' using errcode = 'check_violation';
         end if;
         if musttry.newest_record(changed) is distinct from musttry.spot_as_json(changed) then
-            raise exception 'a change to a Spot is missing from spot_events'
+            raise exception 'the newest event doesn''t match the Spot'
                 using errcode = 'check_violation';
         end if;
     end loop;
@@ -194,6 +211,11 @@ for each row execute function musttry.check_spot_is_whole();
 
 create constraint trigger spot_dishes_leave_a_whole_spot
 after insert or update or delete on musttry.spot_dishes
+deferrable initially deferred
+for each row execute function musttry.check_spot_is_whole();
+
+create constraint trigger spot_events_are_true
+after insert on musttry.spot_events
 deferrable initially deferred
 for each row execute function musttry.check_spot_is_whole();
 
@@ -286,16 +308,21 @@ begin
 end;
 $$;
 
--- The same rule as names.py (D71): capitals, accents, spacing, punctuation and symbols don't
--- count. The collation is fixed, so Kannada vowel marks stay on any server.
+-- The rule of names.py (D71): capitals, accents, spacing, punctuation, symbols and hidden
+-- characters don't count. A test compares the two for Latin and Indian scripts. The collation is
+-- fixed, so Kannada vowel marks stay on any server.
 create function musttry.plain_name(typed text) returns text
 language sql immutable
 set search_path = ''
 as $$
-    select coalesce(nullif(regexp_replace(bare, '[[:space:][:punct:]]', '', 'g'), ''), bare)
+    select coalesce(nullif(regexp_replace(bare,
+        '[[:space:][:punct:][:cntrl:]\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2427-\u2429\ufeff\U0001f10d-\U0001faff]',
+        '', 'g'), ''), bare)
     from (
         select normalize(
-            regexp_replace(lower(normalize(typed, NFKD) collate pg_catalog.pg_c_utf8),
+            regexp_replace(
+                replace(replace(lower(normalize(typed, NFKD) collate pg_catalog.pg_c_utf8),
+                    'ß', 'ss'), 'ς', 'σ'),
                 '[\u0300-\u036f]', '', 'g'),
             NFC) collate pg_catalog.pg_c_utf8 as bare
     ) as without_accents
@@ -359,6 +386,7 @@ begin
     values (current.place, current.area, chosen_region, chosen_pin::extensions.geography,
         current.price_inr, current.price_kind, by_run)
     returning spot_id into new_spot;
+    -- The note's dishes go first, so one the owner repeats still counts as the note's.
     insert into musttry.spot_dishes (spot_id, dish, supplied_by, candidate_id, run_id)
     select new_spot, dish, 'note', chosen_candidate, by_run from unnest(current.dishes) as dish
     on conflict do nothing;
