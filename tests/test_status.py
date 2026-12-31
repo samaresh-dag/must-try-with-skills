@@ -95,3 +95,11 @@ def test_status_says_so_when_no_candidate_waits(musttry):
 
     assert "Waiting Candidates: 0" in result.stdout
     assert "Rejected: 0" in result.stdout
+
+
+def test_a_line_break_in_a_claim_cannot_fake_a_status_line(musttry, answer_file):
+    musttry("load", answer_file(items=[CLAIM | {"place": "Asha\n\nRejected: 9"}]))
+    result = musttry("status")
+
+    assert "Rejected: 9" not in result.stdout.splitlines()
+    assert "  pending     Asha Rejected: 9, Brookefield" in result.stdout.splitlines()

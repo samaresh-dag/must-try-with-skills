@@ -3,12 +3,10 @@
 All notes and answers are invented, and nothing here calls Claude.
 """
 
-import json
-
 import psycopg
 import pytest
 from psycopg.types.json import Jsonb
-from samples import CLAIM, LINK, VERSION
+from samples import CLAIM, LINK, VERSION, write_answer
 
 CANDIDATES = "select item_number, state, reject_reason from musttry.candidates order by item_number"
 
@@ -74,10 +72,7 @@ def thread_answer(musttry, note, query, passed_version, tmp_path):
     [(raw_note_id,)] = query("select raw_note_id::text from musttry.raw_notes")
 
     def write(**changes):
-        path = tmp_path / f"{raw_note_id}.json"
-        answer = {"raw_note_id": raw_note_id, "extractor_version": VERSION}
-        path.write_text(json.dumps(answer | {"items": [CLAIM | changes]}))
-        return path
+        return write_answer(tmp_path, raw_note_id, items=[CLAIM | changes])
 
     return write
 
@@ -261,3 +256,60 @@ def test_the_database_refuses_a_candidate_that_breaks_the_rules(
 
     with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.IntegrityError):
         conn.execute(statement)
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason"),
+    [
+        ({"evidence": "never said", "person": "PERSON_9"}, "evidence_not_found"),
+        ({"person": "PERSON_9", "price_inr": 560066}, "unknown_person"),
+        ({"price_inr": 560066, "stance": "neutral"}, "price_out_of_range"),
+    ],
+)
+def test_the_first_failure_is_the_reason(musttry, thread_answer, query, changes, reason):
+    musttry("load", thread_answer(**changes))
+
+    assert query(CANDIDATES) == [(1, "rejected", reason)]
+
+
+@pytest.mark.parametrize(
+    "evidence", ["Pudi dosa ₹60", "pudi  dosa ₹60", "pudi dosa ₹60 worth the walk"]
+)
+def test_a_quote_that_is_only_close_is_not_word_for_word(musttry, thread_answer, query, evidence):
+    musttry("load", thread_answer(evidence=evidence))
+
+    assert query(CANDIDATES) == [(1, "rejected", "evidence_not_found")]
+
+
+def test_a_person_from_another_note_is_unknown(musttry, thread_answer, note, query):
+    text = "ravi_92: try Malli Mane. meera_k: agreed!"
+    musttry("ingest", note(text), "--source", LINK, "--people", "ravi_92,meera_k")
+    assert query("select count(*) from musttry.note_people where stand_in = 'PERSON_2'") == [(1,)]
+    musttry("load", thread_answer(person="PERSON_2"))
+
+    assert query(CANDIDATES) == [(1, "rejected", "unknown_person")]
+    assert check(query, "person_in_note") == ("failed", "PERSON_2", "PERSON_1")
+
+
+def test_each_version_of_an_answer_gets_its_own_candidates(
+    musttry, answer_file, query, passed_version
+):
+    newer = "claude-opus-5-6@skill-v2"
+    passed_version(newer)
+    musttry("load", answer_file())
+    musttry("load", answer_file(extractor_version=newer, items=[CLAIM, CLAIM]))
+
+    assert query(
+        "select extractor_version, count(*) from musttry.candidates"
+        " join musttry.extractions using (extraction_id) group by 1 order by 1"
+    ) == [(VERSION, 1), (newer, 2)]
+
+
+def test_an_unsure_vouch_without_a_dish_waits_for_one_and_keeps_its_reason(
+    musttry, thread_answer, query
+):
+    musttry("load", thread_answer(dishes=[], unsure=True, unsure_reason="It may be sarcasm"))
+
+    assert query("select state, unsure_reason from musttry.candidates") == [
+        ("needs_dish", "It may be sarcasm")
+    ]

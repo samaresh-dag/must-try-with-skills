@@ -170,13 +170,21 @@ def waiting_candidates(conn: psycopg.Connection) -> list[Waiting]:
         ).fetchall()
 
 
-def rejected_counts(conn: psycopg.Connection) -> list[tuple[int, str, str]]:
+@dataclass(frozen=True)
+class Rejected:
+    count: int
+    reason: str
+    description: str
+
+
+def rejected_counts(conn: psycopg.Connection) -> list[Rejected]:
     """How many Candidates each reason rejected, with the reason in plain words."""
-    return conn.execute(
-        """
-        select count(*), reason, description
-        from musttry.candidates join musttry.reject_reasons on reason = reject_reason
-        group by reason, description
-        order by count(*) desc, reason
-        """
-    ).fetchall()
+    with conn.cursor(row_factory=class_row(Rejected)) as cursor:
+        return cursor.execute(
+            """
+            select count(*), reason, description
+            from musttry.candidates join musttry.reject_reasons on reason = reject_reason
+            group by reason, description
+            order by count(*) desc, reason
+            """
+        ).fetchall()

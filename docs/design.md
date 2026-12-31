@@ -30,10 +30,9 @@ flowchart LR
   R --> X[Claude session<br/>extract-vouches skill]
   X --> E[(extractions)]
   E --> G{Quality gate}
-  G -->|fail| J[Rejected<br/>with a reason]
-  G -->|pass| K[(candidates)]
+  G -->|pass: waiting<br/>fail: rejected with a reason| K[(candidates)]
   N[Nominatim<br/>pin proposal] --> A
-  K --> A[Owner approves]
+  K -->|waiting| A[Owner approves]
   A --> S[(spots + vouches)]
   S --> M[Near-me map]
 
@@ -170,7 +169,7 @@ real note ───────► answer file ───────────
 | Stance is a Vouch, or Criticism of a live Spot | `not_a_vouch`; an unsure claim skips this check and waits for the owner (D40) |
 | A Vouch has at least one dish | Not rejected: waits as `needs_dish` (D22, D81) |
 
-Every check runs and is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
+The 5 checks that have a reject reason all run, and each is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
 
 At Approval, the pin must also be inside the Bengaluru region.
 
@@ -190,7 +189,9 @@ erDiagram
   vouchers ||--o{ vouches : "makes"
   spots ||--o{ spot_events : "history"
   spots ||--o| spot_photos : "may have"
-  pipeline_runs ||--o{ check_results : "logs"
+  candidates ||--o{ check_results : "checked by"
+  reject_reasons |o--o{ candidates : "explains"
+  pipeline_runs ||--o{ candidates : "made by"
 ```
 
 | Table | Module | Holds | Key rule |

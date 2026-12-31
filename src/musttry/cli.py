@@ -275,8 +275,9 @@ def _status(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     for candidate in waiting:
         unsure = f" (unsure: {candidate.unsure_reason})" if candidate.unsure_reason else ""
         where = f"{candidate.place}, {candidate.area or 'area unknown'}"
-        print(f"  {candidate.state:<10}  {_visible(where + unsure)}")
+        one_line = " ".join((where + unsure).split())  # a line break could fake another entry
+        print(f"  {candidate.state:<10}  {_visible(one_line)}")
     rejected = rejected_counts(conn)
-    print(f"\nRejected: {sum(count for count, _, _ in rejected)}")
-    for count, reason, description in rejected:
-        print(f"  {count:>4}  {reason:<18}  {description}")
+    print(f"\nRejected: {sum(r.count for r in rejected)}")
+    for r in rejected:
+        print(f"  {r.count:>4}  {r.reason:<18}  {r.description}")

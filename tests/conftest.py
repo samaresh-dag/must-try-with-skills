@@ -1,18 +1,18 @@
 """Every test gets its own empty database, built from the real migration files."""
 
-import json
 import os
 import subprocess
 import sys
 import time
 import uuid
+from functools import partial
 from pathlib import Path
 
 import psycopg
 import pytest
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from samples import CLAIM, LINK, TEXT, VERSION
+from samples import LINK, TEXT, VERSION, write_answer
 
 REPO = Path(__file__).parent.parent
 MIGRATIONS = sorted((REPO / "supabase" / "migrations").glob("*.sql"))
@@ -200,10 +200,4 @@ def note_id(musttry, note, query, passed_version):
 def answer_file(tmp_path, note_id):
     """Write an answer for the saved note, with any part changed."""
 
-    def write(**changes):
-        answer = {"raw_note_id": note_id, "extractor_version": VERSION, "items": [CLAIM]}
-        path = tmp_path / f"{note_id}.json"
-        path.write_text(json.dumps(answer | changes))
-        return path
-
-    return write
+    return partial(write_answer, tmp_path, note_id)
