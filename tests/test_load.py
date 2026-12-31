@@ -8,43 +8,18 @@ import signal
 
 import psycopg
 import pytest
-from samples import LINK, TEXT
+from samples import CLAIM, LINK, VERSION
 
-VERSION = "claude-opus-5-6@skill-v1"
-CLAIM = {
-    "person": None,
-    "place": "Asha Tiffins",
-    "area": "Brookefield",
-    "stance": "vouch",
-    "dishes": ["Pudi dosa"],
-    "price_inr": 60,
-    "price_kind": "dish",
-    "unsure": False,
-    "unsure_reason": None,
-    "evidence": "pudi dosa ₹60, worth the walk",
+COUNTS = {
+    "saved": 1,
+    "duplicate": 0,
+    "claims": 1,
+    "candidates": 1,
+    "pending": 1,
+    "needs_dish": 0,
+    "rejected": 0,
 }
 SAVED = "select raw_note_id::text, extractor_version, answer from musttry.extractions"
-
-
-@pytest.fixture
-def note_id(musttry, note, query, passed_version):
-    passed_version(VERSION)
-    musttry("ingest", note(TEXT), "--source", LINK)
-    [(raw_note_id,)] = query("select raw_note_id::text from musttry.raw_notes")
-    return raw_note_id
-
-
-@pytest.fixture
-def answer_file(tmp_path, note_id):
-    """Write an answer for the saved note, with any part changed."""
-
-    def write(**changes):
-        answer = {"raw_note_id": note_id, "extractor_version": VERSION, "items": [CLAIM]}
-        path = tmp_path / f"{note_id}.json"
-        path.write_text(json.dumps(answer | changes))
-        return path
-
-    return write
 
 
 def test_an_answer_is_saved_with_its_version_and_run(musttry, note_id, answer_file, query):
@@ -55,7 +30,7 @@ def test_an_answer_is_saved_with_its_version_and_run(musttry, note_id, answer_fi
     assert query(
         "select r.command, r.status, r.counts"
         " from musttry.extractions join musttry.pipeline_runs r using (run_id)"
-    ) == [("load", "succeeded", {"saved": 1, "duplicate": 0, "claims": 1})]
+    ) == [("load", "succeeded", COUNTS)]
 
 
 def assert_refused(result, query, message):
@@ -186,7 +161,7 @@ def test_loading_the_same_answer_twice_changes_nothing(musttry, answer_file, que
     assert "already saved" in result.stdout
     assert query(everything) == before
     assert query("select counts from musttry.pipeline_runs order by started_at desc limit 1") == [
-        ({"saved": 0, "duplicate": 1, "claims": 1},)
+        (COUNTS | {"saved": 0, "duplicate": 1, "candidates": 0, "pending": 0},)
     ]
 
 
@@ -214,7 +189,7 @@ def test_a_new_version_is_saved_beside_the_old_one(musttry, answer_file, query, 
     [
         "update musttry.extractions set extractor_version = 'x@y'",
         "delete from musttry.extractions",
-        "truncate musttry.extractions",
+        "truncate musttry.extractions cascade",
     ],
 )
 def test_the_database_refuses_to_change_a_saved_answer(
@@ -240,14 +215,15 @@ def test_a_field_written_twice_is_refused(musttry, answer_file, query, once, twi
     assert_refused(musttry("load", path), query, "same field twice")
 
 
+@pytest.mark.parametrize("table", ["musttry.extractions", "musttry.candidates"])
 def test_stopping_a_load_midway_saves_nothing_and_is_logged(
-    start_musttry, wait_until_blocked, answer_file, query, database_url
+    start_musttry, wait_until_blocked, answer_file, query, database_url, table
 ):
     path = answer_file()
     with psycopg.connect(database_url) as blocker:
-        blocker.execute("lock table musttry.extractions in exclusive mode")
+        blocker.execute(f"lock table {table} in exclusive mode")
         process = start_musttry("load", path)
-        wait_until_blocked(process, "musttry.extractions")
+        wait_until_blocked(process, table)
         process.send_signal(signal.SIGINT)
         process.communicate(timeout=20)
 

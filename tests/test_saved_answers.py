@@ -57,6 +57,10 @@ def test_a_saved_answer_loads_and_quotes_its_note(
     assert saved["items"] == answer["items"]
     for claim in saved["items"]:
         assert claim["evidence"] in cleaned
+    assert query("select count(*) from musttry.candidates") == [(len(answer["items"]),)]
+    assert query("select count(*) from musttry.check_results where outcome = 'failed'") == [
+        (sum(c["stance"] != "vouch" and not c["unsure"] for c in answer["items"]),)
+    ]
 
 
 @pytest.mark.parametrize("name", EXPECTED)

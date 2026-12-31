@@ -1,0 +1,6 @@
+# Limits the quality gate uses. Each check saves the limit it used, so a change here
+# never alters what an older result means.
+
+[price_inr]
+min = 5
+max = 10000

@@ -3,7 +3,7 @@
 import uuid
 
 import psycopg
-from samples import LINK, TEXT
+from samples import CLAIM, LINK, TEXT
 
 
 def test_status_shows_recent_runs_newest_first(musttry, note, tmp_path):
@@ -61,3 +61,37 @@ def test_looking_at_the_status_is_not_logged_as_a_run(musttry, query):
     musttry("status")
 
     assert query("select count(*) from musttry.pipeline_runs") == [(0,)]
+
+
+def test_status_shows_who_waits_and_why_others_were_rejected(musttry, answer_file):
+    sarcasm = {"unsure": True, "unsure_reason": "It may be sarcasm"}
+    items = [
+        CLAIM,
+        CLAIM | {"place": "Malli Mane", "area": None, "dishes": []},
+        CLAIM | {"place": "Benne Corner", "stance": "neutral"} | sarcasm,
+        CLAIM | {"place": "Too Dear", "price_inr": 560066},
+        CLAIM | {"place": "Too Cheap", "price_inr": 1},
+        CLAIM | {"place": None},
+    ]
+    musttry("load", answer_file(items=items))
+    result = musttry("status")
+
+    assert result.returncode == 0, result.stderr
+    waiting, rejected = result.stdout.split("Waiting Candidates: 3")[1].split("Rejected: 3")
+    lines = [line.strip() for line in waiting.strip().splitlines()]
+    assert lines == [
+        "pending     Asha Tiffins, Brookefield",
+        "needs_dish  Malli Mane, area unknown",
+        "pending     Benne Corner, Brookefield (unsure: It may be sarcasm)",
+    ]
+    assert [line.split()[:2] for line in rejected.strip().splitlines()] == [
+        ["2", "price_out_of_range"],
+        ["1", "no_place_name"],
+    ]
+
+
+def test_status_says_so_when_no_candidate_waits(musttry):
+    result = musttry("status")
+
+    assert "Waiting Candidates: 0" in result.stdout
+    assert "Rejected: 0" in result.stdout

@@ -32,6 +32,8 @@ If the database was already running when a new migration arrived, apply it with 
 uv run --env-file .env musttry load answers/<note ID>.json
 ```
 
+`load` checks each claim and turns it into one Candidate: `pending`, `needs_dish`, or `rejected` with a reason. `musttry status` lists the ones waiting and counts the reject reasons. The price limits are in [src/musttry/config.toml](src/musttry/config.toml).
+
 **Before a new extractor version can be used,** it has to pass on notes labelled by hand. `load` refuses it until then. Keep the test set outside this repo, so Claude can't see the answers:
 
 ```sh

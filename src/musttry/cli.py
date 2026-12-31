@@ -9,6 +9,7 @@ from pathlib import Path
 import psycopg
 
 from musttry.errors import MusttryError, safe_message
+from musttry.gate import make_candidates, rejected_counts, waiting_candidates
 from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
 from musttry.load import Answer, read_answer, save_answer
 from musttry.people import parse_people
@@ -68,7 +69,9 @@ def _parse_args() -> argparse.Namespace:
     )
     ingest.set_defaults(run=_ingest)
 
-    load = commands.add_parser("load", help="save Claude's answer about a note")
+    load = commands.add_parser(
+        "load", help="save Claude's answer about a note, and check its claims"
+    )
     load.add_argument("answer", type=Path, help="answer file written by /extract-vouches")
     load.set_defaults(run=_load)
 
@@ -79,7 +82,7 @@ def _parse_args() -> argparse.Namespace:
     )
     score.set_defaults(run=_score)
 
-    status = commands.add_parser("status", help="show recent runs")
+    status = commands.add_parser("status", help="show recent runs and Candidates")
     status.set_defaults(run=_status)
 
     args, extra = parser.parse_known_args()
@@ -142,11 +145,28 @@ def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         refuse_unless_passed(conn, answer.extractor_version)
         _confirm_model(answer)
         saved = save_answer(conn, run_id, answer)
-        counts.update(saved=int(saved), duplicate=int(not saved), claims=len(answer.items))
+        states = make_candidates(conn, run_id, answer)
+        counts.update(
+            saved=int(saved),
+            duplicate=int(not saved),
+            claims=len(answer.items),
+            candidates=states.total(),
+            pending=states["pending"],
+            needs_dish=states["needs_dish"],
+            rejected=states["rejected"],
+        )
     if saved:
         print("Saved 1 new answer.")
+    elif states:
+        print("This answer was already saved, but some of its claims had no Candidate yet.")
     else:
         print("This answer was already saved. Nothing changed.")
+        return
+    print(
+        f"{states.total()} new Candidate{'' if states.total() == 1 else 's'}: "
+        f"{states['pending']} pending, {states['needs_dish']} waiting for a dish, "
+        f"{states['rejected']} rejected"
+    )
 
 
 def _score(conn: psycopg.Connection, args: argparse.Namespace) -> None:
@@ -250,3 +270,13 @@ def _status(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     for run in runs:
         started = f"{run.started_at.astimezone():%Y-%m-%d %H:%M:%S}"
         print(f"{started}  {run.command:<8}  {run.status:<9}  {run.code_version:<18}  {run.result}")
+    waiting = waiting_candidates(conn)
+    print(f"\nWaiting Candidates: {len(waiting)}")
+    for candidate in waiting:
+        unsure = f" (unsure: {candidate.unsure_reason})" if candidate.unsure_reason else ""
+        where = f"{candidate.place}, {candidate.area or 'area unknown'}"
+        print(f"  {candidate.state:<10}  {_visible(where + unsure)}")
+    rejected = rejected_counts(conn)
+    print(f"\nRejected: {sum(count for count, _, _ in rejected)}")
+    for count, reason, description in rejected:
+        print(f"  {count:>4}  {reason:<18}  {description}")

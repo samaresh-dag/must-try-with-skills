@@ -85,7 +85,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 
 `stance` is `vouch`, `criticism` or `neutral`. `price_kind` is `dish`, `per_person` or `for_two` (D67). The owner runs `musttry load`, confirms the model, and the answer is saved as one row (D66).
 
-**3. Check.** The quality gate (module 3) tests each item. Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
+**3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
 **4. Approve.** `musttry review` shows the text, the proposed pin as a map link, and any similar Spot nearby. The owner approves the first as a **new Spot** and the second as a **match** to it.
 
@@ -166,9 +166,11 @@ real note ───────► answer file ───────────
 | Place name is present | `no_place_name` |
 | Evidence appears word for word in the note | `evidence_not_found` |
 | The person, when given, exists in the note | `unknown_person` |
-| Price is within the configured range, when given | `price_out_of_range` |
+| Price is within the configured range, ₹5 to ₹10,000, when given (D82) | `price_out_of_range` |
 | Stance is a Vouch, or Criticism of a live Spot | `not_a_vouch`; an unsure claim skips this check and waits for the owner (D40) |
-| At least one dish | Not rejected: waits as `needs_dish` (D22) |
+| A Vouch has at least one dish | Not rejected: waits as `needs_dish` (D22, D81) |
+
+Every check runs and is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
 
 At Approval, the pin must also be inside the Bengaluru region.
 
@@ -199,7 +201,7 @@ erDiagram
 | `pipeline_runs` | 1 | One row per command run | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
-| `candidates` | 3 | Items waiting for a decision | A rejected row must have a reason |
+| `candidates` | 3 | One row per claim: waiting, or rejected (D78) | A row has a reject reason exactly when it is rejected |
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | Saved Nominatim answers | The same question is never sent twice |
 | `spots`, `spot_dishes`, `vouches` | 4 | The live data | Written only by the approval functions |
