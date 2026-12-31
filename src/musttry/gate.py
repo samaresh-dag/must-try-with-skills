@@ -53,7 +53,7 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
         decision = decisions[item_number - 1]
         checks = [
             *check_claim(claim, note_text, people, prices),
-            _check_not_decided_before(claim, decision.reading if decision else None),
+            _check_not_decided_before(claim, decision),
         ]
         state, reject_reason = _decide(claim, checks)
         inserted = conn.execute(
@@ -99,7 +99,10 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
 
 
 def check_claim(claim: Claim, note_text: str, people: list[str], prices: range) -> list[Check]:
-    """Every check runs, so the owner sees all that is wrong. The first failure is the reason."""
+    """Every check on the claim itself runs, so the owner sees all that is wrong.
+
+    The first failure is the reason.
+    """
     found = claim.evidence in note_text
     return [
         Check(
@@ -151,7 +154,7 @@ def check_claim(claim: Claim, note_text: str, people: list[str], prices: range) 
 
 def _check_not_decided_before(claim: Claim, decided: Reading | None) -> Check:
     """An identical claim doesn't come back to the owner. A different reading does."""
-    differs = decided.differences(Reading.of(claim)) if decided else []
+    differs = decided.differing_fields(Reading.of(claim)) if decided else []
     observed = f"differs in {', '.join(differs)}" if differs else "same as the decision"
     return Check(
         "not_decided_before",

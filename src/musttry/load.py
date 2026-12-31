@@ -111,6 +111,8 @@ def save_answer(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> bool:
     """Save the answer. Returns False if the same one was already there."""
     content = Jsonb(answer.model_dump(mode="json", include={"items"}))
     try:
+        # The default, now(), is when the transaction began. That can be before another load
+        # of this note finished, and the answer saved last has to be the newest.
         inserted = conn.execute(
             """
             insert into musttry.extractions

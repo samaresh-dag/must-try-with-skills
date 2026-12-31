@@ -39,7 +39,7 @@ class Reading:
     def is_about_the_same(self, other: Reading) -> bool:
         return self.person == other.person and plain(self.place) == plain(other.place)
 
-    def differences(self, other: Reading) -> list[str]:
+    def differing_fields(self, other: Reading) -> list[str]:
         """The fields that differ, ignoring how names are typed and the order of dishes."""
         return [
             field.name
@@ -124,25 +124,35 @@ def supersede_undecided(conn: psycopg.Connection, run_id: UUID, raw_note_id: UUI
 
 def earlier_decisions(
     conn: psycopg.Connection, extraction_id: UUID, readings: list[Reading]
-) -> list[Claimed | None]:
-    """For each claim in an answer, the owner's earlier decision about it, if there is one."""
+) -> list[Reading | None]:
+    """For each claim in an answer, what the owner decided about it earlier, if anything.
+
+    An identical claim counts however long ago it was decided, and however often it is repeated.
+    """
     [(raw_note_id,)] = conn.execute(
         "select raw_note_id from musttry.extractions where extraction_id = %s", (extraction_id,)
     ).fetchall()
     [answers] = _answers_by_note(conn, raw_note_id)
     ids = [answer_id for answer_id, _ in answers]
     earlier = [claims for _, claims in answers[: ids.index(extraction_id)]]
-    return _pair_up(readings, _standing_decisions(earlier))
+    decided = _decided(earlier)
+    partners = _pair_up(readings, _standing_decisions(earlier))
+    return [
+        reading if _is_among(reading, decided) else partner and partner.reading
+        for reading, partner in zip(readings, partners, strict=True)
+    ]
 
 
 def differences(conn: psycopg.Connection, raw_note_id: UUID | None = None) -> list[Difference]:
     """Where a note's newest answer differs from what the owner decided. For one note, or all.
 
-    A difference is settled once the owner decides the newest reading too.
+    A difference is settled once the owner decides the newest reading too, or if the owner
+    decided that very reading before.
     """
     found = []
     for answers in _answers_by_note(conn, raw_note_id):
         *earlier, newest = [claims for _, claims in answers]
+        decided = _decided(earlier)
         standing = _standing_decisions(earlier)
         partners = _pair_up([claim.reading for claim in newest], standing)
         now = {old.candidate_id: new for new, old in zip(newest, partners, strict=True) if old}
@@ -150,9 +160,18 @@ def differences(conn: psycopg.Connection, raw_note_id: UUID | None = None) -> li
             new = now.get(old.candidate_id)
             if new is None:
                 found.append(Difference(old, None, []))
-            elif not new.decided and (changed := old.reading.differences(new.reading)):
+            elif not new.decided and not _is_among(new.reading, decided):
+                changed = old.reading.differing_fields(new.reading)
                 found.append(Difference(old, new.reading, changed))
     return found
+
+
+def _decided(answers: list[list[Claimed]]) -> list[Claimed]:
+    return [claim for claims in answers for claim in claims if claim.decided]
+
+
+def _is_among(reading: Reading, decisions: list[Claimed]) -> bool:
+    return any(not reading.differing_fields(decision.reading) for decision in decisions)
 
 
 def _standing_decisions(answers: list[list[Claimed]]) -> list[Claimed]:
@@ -169,14 +188,15 @@ def _standing_decisions(answers: list[list[Claimed]]) -> list[Claimed]:
 def _pair_up(readings: list[Reading], decisions: list[Claimed]) -> list[Claimed | None]:
     """Match each claim to the decision about the same person and place, each used only once.
 
-    Two branches share a name, so identical claims choose first, then those in the same area.
+    Identical claims choose first, then those in the same area. Two different areas are two
+    branches, so they only match if one of the areas is unknown.
     """
     paired: dict[int, Claimed] = {}
     unused = list(decisions)
     for fits in (
-        lambda new, old: not new.differences(old),
+        lambda new, old: not new.differing_fields(old),
         lambda new, old: plain(new.area) == plain(old.area),
-        lambda new, old: True,
+        lambda new, old: new.area is None or old.area is None,
     ):
         for position, reading in enumerate(readings):
             if position in paired:

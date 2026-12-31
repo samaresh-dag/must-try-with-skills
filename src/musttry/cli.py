@@ -5,6 +5,7 @@ import os
 import signal
 import sys
 from pathlib import Path
+from uuid import UUID
 
 import psycopg
 
@@ -177,6 +178,8 @@ def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         print("Saved 1 new answer.")
     elif states:
         print("This answer was already saved, but some of its claims had no Candidate yet.")
+    elif superseded:
+        print("This answer was already saved, but older Candidates were still waiting.")
     else:
         print("This answer was already saved. Nothing changed.")
         return
@@ -255,10 +258,9 @@ def _show_differences(found: list[Difference]) -> None:
                 for field in difference.changed
             )
         line = (
-            f"{old.place}, {old.area or 'area unknown'}: "
-            f"rejected as {difference.decided.reject_reason}; {what}"
+            f"{_where(old.place, old.area)}: rejected as {difference.decided.reject_reason}; {what}"
         )
-        print(f"  {str(difference.decided.candidate_id)[:SHORT_ID]}  {_one_line(line)}")
+        print(f"  {_short(difference.decided.candidate_id)}  {_one_line(line)}")
 
 
 def _value(value: object) -> str:
@@ -294,7 +296,7 @@ def _reject(conn: psycopg.Connection, args: argparse.Namespace) -> None:
 
 
 def _show_candidate(candidate: Found) -> None:
-    print(f"Place: {_one_line(f'{candidate.place}, {candidate.area or "area unknown"}')}")
+    print(f"Place: {_one_line(_where(candidate.place, candidate.area))}")
     print(f"Stance: {candidate.stance}")
     print(f"Dishes: {_one_line(', '.join(candidate.dishes)) or 'none'}")
     if candidate.unsure_reason:
@@ -342,6 +344,14 @@ def _visible(text: str) -> str:
     return "".join(c if c.isprintable() or c in "\n\t" else f"\\u{ord(c):04x}" for c in text)
 
 
+def _where(place: str | None, area: str | None) -> str:
+    return f"{place or 'place unknown'}, {area or 'area unknown'}"
+
+
+def _short(candidate_id: UUID) -> str:
+    return str(candidate_id)[:SHORT_ID]
+
+
 def _one_line(text: str) -> str:
     """A line break in a claim could fake another entry."""
     return _visible(" ".join(text.split()))
@@ -359,9 +369,8 @@ def _status(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     print(f"\nWaiting Candidates: {len(waiting)}")
     for candidate in waiting:
         unsure = f" (unsure: {candidate.unsure_reason})" if candidate.unsure_reason else ""
-        where = f"{candidate.place}, {candidate.area or 'area unknown'}"
-        short_id = str(candidate.candidate_id)[:SHORT_ID]
-        print(f"  {short_id}  {candidate.state:<10}  {_one_line(where + unsure)}")
+        line = _one_line(_where(candidate.place, candidate.area) + unsure)
+        print(f"  {_short(candidate.candidate_id)}  {candidate.state:<10}  {line}")
     rejected = rejected_counts(conn)
     print(f"\nRejected: {sum(r.count for r in rejected)}")
     for r in rejected:

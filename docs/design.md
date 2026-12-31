@@ -204,6 +204,8 @@ erDiagram
   candidates ||--o{ check_results : "checked by"
   reject_reasons |o--o{ candidates : "explains"
   pipeline_runs ||--o{ candidates : "made by"
+  pipeline_runs |o--o{ candidates : "rejected or superseded by"
+  extractions |o--o{ candidates : "supersedes"
 ```
 
 | Table | Module | Holds | Key rule |
@@ -240,7 +242,7 @@ erDiagram
 
 ### Who can change a Spot
 
-Only these database functions. The command line and the later web page both call them, so the rules live in one place (D15).
+Only these database functions, which also decide Candidates. The command line and the later web page both call them, so the rules live in one place (D15).
 
 | Function | Does |
 |---|---|
@@ -357,6 +359,7 @@ Volumes marked * are estimates, not measurements.
 | Free map tiles with no uptime promise | A public launch | Our own copy of OpenFreeMap, a paid provider or Google Maps |
 | Photo downloads | About 25,000 photo views a month, at 200 KB each | Smaller images, or a separate image host |
 | Overpass for the Phone Book | Several cities | Regional OSM extract files, read as a stream |
+| `status` working out differences in Python (D94) | Thousands of notes with a decision | Only notes re-read since the last look, or a saved table |
 | 500 MB database | About 50,000 notes, at 10 KB each with everything derived from them | Raw notes in object storage; paid database |
 
 **Said openly:** v1 proves correctness, lineage and safe replays. It doesn't prove scale (D5).

@@ -19,6 +19,10 @@ CANDIDATES = (
     " left join musttry.extractions by on by.extraction_id = superseded_by"
     " order by e.loaded_at, item_number"
 )
+WAITING_FOR_A_LOCK = (
+    "select count(*) from pg_stat_activity"
+    " where datname = current_database() and wait_event_type = 'Lock'"
+)
 EVERYTHING = "select * from musttry.candidates order by candidate_id"
 
 
@@ -192,7 +196,7 @@ def test_the_check_records_whether_a_claim_was_decided_before(load, reject, quer
     ) == [
         (1, "failed", "same as the decision"),
         (2, "passed", "differs in dishes, price_inr, price_kind"),
-        (3, "skipped", None),  # one decision answers for one claim only
+        (3, "failed", "same as the decision"),  # said twice, but decided once
     ]
 
 
@@ -319,12 +323,8 @@ def test_two_versions_loaded_at_once_leave_only_one_waiting(
         processes = [start_musttry("load", first)]
         wait_until_blocked(processes[0], "musttry.extractions")
         processes.append(start_musttry("load", second))
-        waiting = (
-            "select count(*) from pg_stat_activity"
-            " where datname = current_database() and wait_event_type = 'Lock'"
-        )
         deadline = time.monotonic() + 20
-        while query(waiting) != [(2,)]:
+        while query(WAITING_FOR_A_LOCK) != [(2,)]:
             assert time.monotonic() < deadline, "the second load never had to wait"
             time.sleep(0.05)
     for process in processes:
@@ -352,3 +352,75 @@ def test_the_database_refuses_a_half_recorded_change(load, database_url, stateme
 
     with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.IntegrityError):
         conn.execute(statement)
+
+
+def test_a_reading_rejected_two_versions_ago_is_not_asked_again(musttry, load, reject, query):
+    load(VERSION, CLAIM)
+    reject(VERSION)
+    load(V2, CLAIM | {"dishes": ["Vada"]})
+    reject(V2)
+    load(V3, CLAIM)
+
+    assert query(CANDIDATES)[2][2:4] == ("rejected", "already_decided")
+    assert "of your decisions" not in musttry("status").stdout
+
+
+def test_a_branch_is_not_mistaken_for_another_one_that_is_gone(load, reject):
+    load(VERSION, CLAIM, CLAIM | {"area": "Kadugodi"})
+    reject(VERSION, 2)
+    result = load(V2, CLAIM)
+
+    assert "Kadugodi: rejected as misread; not in the newest answer" in result.stdout
+
+
+def test_a_load_waits_for_a_decision_being_made(
+    start_musttry, load, answer_file, passed_version, query, database_url
+):
+    load(VERSION, CLAIM)
+    passed_version(V2)
+    with psycopg.connect(database_url) as owner:
+        owner.execute(
+            "select musttry.reject_candidate(candidate_id, 'misread', run_id)"
+            " from musttry.candidates"
+        )
+        process = start_musttry("load", answer_file(extractor_version=V2))
+        deadline = time.monotonic() + 20
+        while query(WAITING_FOR_A_LOCK) != [(1,)]:
+            assert time.monotonic() < deadline, "the load never had to wait"
+            time.sleep(0.05)
+    process.communicate(timeout=20)
+
+    assert process.returncode == 0
+    assert [row[2:4] for row in query(CANDIDATES)] == [
+        ("rejected", "misread"),
+        ("rejected", "already_decided"),
+    ]
+
+
+def test_a_load_that_only_supersedes_says_so(load, database_url):
+    """As when two versions were loaded before replays existed."""
+    load(VERSION, CLAIM)
+    load(V2)
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "update musttry.candidates set state = 'pending', superseded_by = null,"
+            " changed_by_run = null"
+        )
+    result = load(V2)
+
+    assert "Superseded 1 older Candidate" in result.stdout
+    assert "Nothing changed" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        "reject_reason = 'evidence_not_found', decided_at = now(), changed_by_run = run_id",
+        "reject_reason = 'misread'",
+    ],
+)
+def test_the_database_keeps_the_owners_reasons_and_the_gates_apart(load, database_url, changes):
+    load(VERSION, CLAIM)
+
+    with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute(f"update musttry.candidates set state = 'rejected', {changes}")
