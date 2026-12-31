@@ -247,6 +247,9 @@ def test_an_answer_saved_before_the_gate_existed_gets_its_candidates(
         "update musttry.candidates set place = null",
         "update musttry.candidates set dishes = '{}'",
         "update musttry.candidates set state = 'needs_dish'",
+        "update musttry.candidates set dishes = '{\"\"}'",
+        "update musttry.candidates set dishes = '{Pudi dosa,\" \"}'",
+        "update musttry.candidates set dishes = '{NULL}'",
     ],
 )
 def test_the_database_refuses_a_candidate_that_breaks_the_rules(
@@ -313,3 +316,31 @@ def test_an_unsure_vouch_without_a_dish_waits_for_one_and_keeps_its_reason(
     assert query("select state, unsure_reason from musttry.candidates") == [
         ("needs_dish", "It may be sarcasm")
     ]
+
+
+def test_the_database_refuses_to_reject_an_unsure_claim_as_not_a_vouch(
+    musttry, thread_answer, database_url
+):
+    musttry("load", thread_answer(unsure=True, unsure_reason="It may be sarcasm"))
+
+    with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute(
+            "update musttry.candidates set state = 'rejected', reject_reason = 'not_a_vouch'"
+        )
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "update musttry.check_results set outcome = 'passed'",
+        "delete from musttry.check_results",
+        "truncate musttry.check_results",
+    ],
+)
+def test_the_database_refuses_to_change_a_check_result(
+    musttry, answer_file, database_url, statement
+):
+    musttry("load", answer_file())
+
+    with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.RestrictViolation):
+        conn.execute(statement)

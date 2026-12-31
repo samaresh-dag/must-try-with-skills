@@ -203,7 +203,7 @@ erDiagram
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
 | `candidates` | 3 | One row per claim: waiting, or rejected (D78) | A row has a reject reason exactly when it is rejected |
-| `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Reasons are a table, so adding one is easy |
+| `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Results are never updated or deleted (D83). Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | Saved Nominatim answers | The same question is never sent twice |
 | `spots`, `spot_dishes`, `vouches` | 4 | The live data | Written only by the approval functions |
 | `spot_events` | 4 | Every change to a Spot, before and after | Never updated or deleted |
