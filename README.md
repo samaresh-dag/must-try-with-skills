@@ -34,6 +34,14 @@ uv run --env-file .env musttry load answers/<note ID>.json
 
 `load` checks each claim and turns it into one Candidate: `pending`, `needs_dish`, or `rejected` with a reason. `musttry status` lists the ones waiting and counts the reject reasons. The price limits are in [src/musttry/config.toml](src/musttry/config.toml).
 
+**Put a Candidate live as a new Spot** with its ID and a pin, latitude first. It shows you the claim and a map link to the pin, and asks first:
+
+```sh
+uv run --env-file .env musttry review 1a2b3c4d --pin 12.9661,77.7169 --dish "Pudi dosa"
+```
+
+`--dish` adds a dish the note doesn't name, and is recorded as yours. A `needs_dish` Candidate can't go live without one. Don't copy the pin from Google Maps. If two people praise the same place, approve only the first for now: matching the second to the same Spot comes with #12.
+
 **Turn a Candidate away** with the ID that `status` shows and a reason. It shows you the claim and asks first, because it can't be undone:
 
 ```sh

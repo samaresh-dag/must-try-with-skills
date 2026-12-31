@@ -2,6 +2,8 @@
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
+from typing import LiteralString
 from uuid import UUID
 
 import psycopg
@@ -10,6 +12,7 @@ from psycopg.rows import class_row
 from musttry.errors import MusttryError
 
 SHORT_ID = 8  # characters of a Candidate's ID that `status` shows
+PIN_FORMAT = "the pin must be latitude,longitude, such as 12.9661,77.7169"
 
 
 @dataclass(frozen=True)
@@ -20,6 +23,8 @@ class Found:
     area: str | None
     stance: str
     dishes: list[str]
+    price_inr: Decimal | None
+    price_kind: str | None
     unsure_reason: str | None
     evidence: str
 
@@ -33,7 +38,7 @@ def find_candidate(conn: psycopg.Connection, typed_id: str) -> Found:
             found = cursor.execute(
                 """
                 select candidate_id, state in ('pending', 'needs_dish') as waiting, place, area,
-                    stance, dishes, unsure_reason, evidence
+                    stance, dishes, price_inr, price_kind, unsure_reason, evidence
                 from musttry.candidates
                 where starts_with(candidate_id::text, %s)
                 limit 2
@@ -47,6 +52,30 @@ def find_candidate(conn: psycopg.Connection, typed_id: str) -> Found:
     return found[0]
 
 
+@dataclass(frozen=True)
+class Pin:
+    latitude: float
+    longitude: float
+
+    @property
+    def map_link(self) -> str:
+        place = f"{self.latitude}/{self.longitude}"
+        return (
+            "https://www.openstreetmap.org/"
+            f"?mlat={self.latitude}&mlon={self.longitude}#map=19/{place}"
+        )
+
+
+def parse_pin(typed: str) -> Pin:
+    try:
+        latitude, longitude = map(float, typed.split(","))
+    except ValueError:
+        raise MusttryError(PIN_FORMAT) from None
+    if not (abs(latitude) <= 90 and abs(longitude) <= 180):  # also false for "nan"
+        raise MusttryError(PIN_FORMAT)
+    return Pin(latitude, longitude)
+
+
 def check_reason(conn: psycopg.Connection, reason: str) -> None:
     reasons = conn.execute(
         "select reason from musttry.reject_reasons where chosen_by = 'owner' order by reason"
@@ -58,11 +87,30 @@ def check_reason(conn: psycopg.Connection, reason: str) -> None:
 
 def reject(conn: psycopg.Connection, run_id: UUID, candidate_id: UUID, reason: str) -> bool:
     """Reject a waiting Candidate for good. Returns False if this was already decided."""
+    return _decide(
+        conn, "select musttry.reject_candidate(%s, %s, %s)", candidate_id, reason, run_id
+    )
+
+
+def approve_new(
+    conn: psycopg.Connection, run_id: UUID, candidate_id: UUID, pin: Pin, added_dishes: list[str]
+) -> bool:
+    """Put a waiting Candidate live as a new Spot. Returns False if it already is one."""
+    return _decide(
+        conn,
+        "select musttry.approve_new(%s, %s, %s, %s, %s)",
+        candidate_id,
+        pin.latitude,
+        pin.longitude,
+        added_dishes,
+        run_id,
+    )
+
+
+def _decide(conn: psycopg.Connection, call: LiteralString, *values: object) -> bool:
     try:
-        [changed] = conn.execute(
-            "select musttry.reject_candidate(%s, %s, %s)", (candidate_id, reason, run_id)
-        ).fetchone()
+        [changed] = conn.execute(call, values).fetchone()
     except psycopg.errors.RaiseException as error:
-        # Only our own function raises this, and its messages never repeat a claim.
+        # Only our own functions raise this, and their messages never repeat a claim.
         raise MusttryError(error.diag.message_primary) from None
     return changed

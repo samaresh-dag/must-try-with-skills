@@ -9,7 +9,15 @@ from uuid import UUID
 
 import psycopg
 
-from musttry.decide import SHORT_ID, Found, check_reason, find_candidate, reject
+from musttry.decide import (
+    SHORT_ID,
+    Found,
+    approve_new,
+    check_reason,
+    find_candidate,
+    parse_pin,
+    reject,
+)
 from musttry.errors import MusttryError, safe_message
 from musttry.gate import make_candidates, rejected_counts, superseded_count, waiting_candidates
 from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
@@ -90,6 +98,20 @@ def _parse_args() -> argparse.Namespace:
         "run_folders", type=Path, nargs=RUNS, metavar="RUN", help="folder of answers from one run"
     )
     score.set_defaults(run=_score)
+
+    review = commands.add_parser("review", help="approve a waiting Candidate as a new Spot")
+    review.add_argument("candidate", metavar="ID", help="its ID, as shown by `musttry status`")
+    review.add_argument(
+        "--pin", required=True, metavar="LAT,LON", help="where it is, such as 12.9661,77.7169"
+    )
+    review.add_argument(
+        "--dish",
+        action="append",
+        default=[],
+        metavar="DISH",
+        help="a dish the note doesn't name; repeat it for more",
+    )
+    review.set_defaults(run=_review)
 
     rejection = commands.add_parser("reject", help="turn a waiting Candidate away, for good")
     rejection.add_argument("candidate", metavar="ID", help="its ID, as shown by `musttry status`")
@@ -257,9 +279,9 @@ def _show_differences(found: list[Difference]) -> None:
                 f"{field}: {_value(getattr(old, field))} -> {_value(getattr(new, field))}"
                 for field in difference.changed
             )
-        line = (
-            f"{_where(old.place, old.area)}: rejected as {difference.decided.reject_reason}; {what}"
-        )
+        reason = difference.decided.reject_reason
+        decision = f"rejected as {reason}" if reason else "approved"
+        line = f"{_where(old.place, old.area)}: {decision}; {what}"
         print(f"  {_short(difference.decided.candidate_id)}  {_one_line(line)}")
 
 
@@ -278,6 +300,25 @@ def _confirm_answer(answer: Answer, replaced: list[tuple[str, int]]) -> None:
     for version, number in replaced:
         print(f"{_count(number, 'undecided Candidate')} from {version} will be superseded")
     _ask(f"Did {answer.model} write this answer? [y/N] ")
+
+
+def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "review") as (run_id, counts):
+        pin = parse_pin(args.pin)
+        added = [" ".join(dish.split()) for dish in args.dish]
+        candidate = find_candidate(conn, args.candidate)
+        if candidate.waiting:  # otherwise there is nothing to confirm, only to explain
+            _show_candidate(candidate)
+            if added:
+                print(f"You add: {_one_line(', '.join(added))}")
+            print(f"Check the pin: {pin.map_link}")
+            _ask("Put it live as a new Spot? This can't be undone. [y/N] ")
+        approved = approve_new(conn, run_id, candidate.candidate_id, pin, added)
+        counts.update(approved=int(approved), duplicate=int(not approved))
+    if approved:
+        print("Approved: 1 new Spot is live, with its first Vouch.")
+    else:
+        print("You already approved this Candidate. Nothing changed, including its pin and dishes.")
 
 
 def _reject(conn: psycopg.Connection, args: argparse.Namespace) -> None:
@@ -299,6 +340,8 @@ def _show_candidate(candidate: Found) -> None:
     print(f"Place: {_one_line(_where(candidate.place, candidate.area))}")
     print(f"Stance: {candidate.stance}")
     print(f"Dishes: {_one_line(', '.join(candidate.dishes)) or 'none'}")
+    kind = f" ({candidate.price_kind})" if candidate.price_kind else ""
+    print(f"Price: {_value(candidate.price_inr)}{kind}")
     if candidate.unsure_reason:
         print(f"Unsure: {_one_line(candidate.unsure_reason)}")
     print(f"Quote: {_one_line(candidate.evidence)}")

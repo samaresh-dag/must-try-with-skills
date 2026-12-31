@@ -86,7 +86,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 
 **3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
-**4. Approve.** `musttry review` shows the text, the proposed pin as a map link, and any similar Spot nearby. The owner approves the first as a **new Spot** and the second as a **match** to it.
+**4. Approve.** `musttry review` shows the claim and the pin as a map link. Proposed pins (#11) and similar Spots nearby (#12) come next. The owner approves the first as a **new Spot** and the second as a **match** to it.
 
 **5. Show.** The card reads: *Asha Tiffins · Pudi dosa · Best value · 2 vouchers · last vouched 3 weeks ago*.
 
@@ -101,6 +101,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 | Score | extractor version + test set + answers, compared with the newest score | Trying again until it passes: a note keeps its first answers (D70) |
 | Candidate | extraction + item number | Duplicates when a file is reloaded |
 | Vouch | Spot + source + Voucher | An edited comment counting twice |
+| Spot | A Candidate becomes one Spot, once. The same person, source and place can't start a second one (D99) | Approving twice, or approving a claim that was read again |
 
 - **Source ID** is the cleaned-up link. A private message has no link, so its content hash is used.
 - An edited post is saved as a **new snapshot**. The old one stays.
@@ -183,7 +184,7 @@ real note ───────► answer file ───────────
 
 The 7 checks that have a reject reason all run, and each is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
 
-At Approval, the pin must also be inside the Bengaluru region.
+At Approval, the pin must also be inside the Bengaluru region (D95), and there must be at least one dish. The database checks both, whoever writes to it (D96).
 
 ## 6. Tables
 
@@ -196,6 +197,7 @@ erDiagram
   raw_notes ||--o{ extractions : "read by"
   extractions ||--o{ candidates : "produces"
   candidates }o--o| spots : "approved as"
+  regions ||--o{ spots : "contains"
   spots ||--|{ spot_dishes : "has"
   spots ||--o{ vouches : "backed by"
   vouchers ||--o{ vouches : "makes"
@@ -216,11 +218,12 @@ erDiagram
 | `pipeline_runs` | 1 | One row per command run | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
-| `candidates` | 3 | One row per claim: waiting, rejected or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
+| `candidates` | 3 | One row per claim: waiting, approved, rejected or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Results are never updated or deleted (D83). Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | Saved Nominatim answers | The same question is never sent twice |
+| `regions` | 4 | Where a Spot may be: one row, Bengaluru (D95) | Another city is another row |
 | `spots`, `spot_dishes`, `vouches` | 4 | The live data | Written only by the approval functions |
-| `spot_events` | 4 | Every change to a Spot, before and after | Never updated or deleted |
+| `spot_events` | 4 | Every change to a Spot, with the whole Spot before and after | Never updated or deleted. A change without its event can't be committed (D96) |
 | `spot_photos` | 5b | Photo file, who took it (owner or friend), and their agreement | At most one per Spot |
 | `phone_book_loads`, `phone_book_places` | 6 | OSM snapshots with change history | Private |
 
@@ -239,6 +242,17 @@ erDiagram
 | A blog with no author name | 1 |
 | One thread with 3 unnamed claims | 1, as they might be the same person |
 | Two different blogs, no names | 2 |
+
+### From a live Spot back to its note
+
+```sql
+select s.name, e.extractor_version, c.evidence, n.source_id, n.cleaned_text
+from musttry.spots s
+    join musttry.vouches v using (spot_id)
+    join musttry.candidates c using (candidate_id)
+    join musttry.extractions e using (extraction_id)
+    join musttry.raw_notes n using (raw_note_id);
+```
 
 ### Who can change a Spot
 
@@ -343,7 +357,8 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Postgres's own server log can quote a whole refused row, note text included | Every `musttry` connection turns that off, and stops if it can't (D51); the hosted database accepts the setting too (checked in #3) |
 | No backups until stage 2, and notes can't be re-fetched | A manual database dump after each collecting session in stage 1 |
 | Supabase pauses during a quiet week in stage 1 | The owner resumes it from the dashboard; stage 2 fixes it |
-| The old region box may cut off eastern Kadugodi | Check the edge in module 4 before setting the region |
+| The old region box may cut off eastern Kadugodi | Checked on 2026-12-31: it cleared Kadugodi by about 450 m but cut the city's edge, so the box now ends at 77.79 (D95) |
+| Until #12, two people praising one place could become two Spots | Approve only the first, and leave the second waiting |
 | OpenFreeMap goes down or closes | The nearest list still works; change the tile address in config |
 | MapLibre makes the first load slow | Measured in 5a against the 3-second limit; the list loads first |
 | Too few good Vouches | Collect notes from day one, alongside the modules |
@@ -372,6 +387,7 @@ Volumes marked * are estimates, not measurements.
 | Hosted database: Mumbai (`ap-south-1`), Postgres 17.12, PostGIS 3.3.7 available. The local test database uses the same major version, 17 | Read-only queries on the project (#3) |
 | OpenFreeMap: no key or request limit; credit required; no uptime promise, and it may close without notice | [Home page](https://openfreemap.org), [terms](https://openfreemap.org/tos/) |
 | Compressed size: MapLibre 6.23.1 about 426 KB (script, worker and CSS); Leaflet's script 43 KB | Measured from unpkg with `gzip` |
+| Kadugodi's eastern end is 77.7758; Bengaluru's is 77.7841, and its northern end 13.1426 (checked 2026-12-31) | OpenStreetMap boundaries, through Overpass |
 | Schedules in public repos stop after 60 days without activity | [GitHub docs](https://docs.github.com/actions/managing-workflow-runs/disabling-and-enabling-a-workflow) |
 
 | Still to check | When |
