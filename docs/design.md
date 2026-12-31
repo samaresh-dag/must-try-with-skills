@@ -323,7 +323,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 | Risk | Plan |
 |---|---|
-| 21 labelled mentions is a small test, and `skill-v1` passed only after label corrections (D77) | Error ranges are saved with each score, module 3 checks every item, and the owner approves every Spot |
+| 21 labelled mentions is a small test, and only the Vouches among them test strength (D87) | Error ranges are saved with each score, module 3 checks every item, and the owner approves every Spot |
 | Claude may answer differently each time | Keep the first answer per version (D65); run the labelled set 3 times outside the database and report the spread (D70, D73) |
 | The skill can't be sure which model is running | The skill asks for the model, but a blocked one falls back to the session's own, so the owner confirms it at `load` (D66) |
 | Claude sees the answers to the test | Labels are kept outside the repo folder |

@@ -31,7 +31,7 @@ A reply such as "agreed!" is a claim about the place it replies to. When someone
 | `price_kind` | `dish`, `per_person` or `for_two`; `null` if there is no price or the note doesn't say what it covers |
 | `unsure` | `true` when a fair reader could give this claim another stance, or a `vouch` another strength |
 | `unsure_reason` | One short sentence saying what is unclear when `unsure` is `true`; otherwise `null` |
-| `evidence` | The words that best show the stance: one unbroken quote, copied character for character, typos included |
+| `evidence` | The words that best show the stance and, for a `vouch`, its strength: one unbroken quote, copied character for character, typos included |
 
 **Stance**
 
@@ -39,16 +39,18 @@ A reply such as "agreed!" is a claim about the place it replies to. When someone
 - `criticism`: they say it isn't worth trying, and recommend no dish.
 - `neutral`: they ask about it, or describe it without saying either way.
 
-Sarcasm, second-hand hearsay and praise that is taken back are the usual reasons to be unsure. Still give the likeliest stance.
-
 **Strength of a vouch**
 
 Most places are good, so "good" is ordinary. Judge the strongest praise this person gives the place or any dish there.
 
 - `strong`: the praise goes beyond "good". Either the words do ("best", "amazing", "must try", "very good", "delicious", "lovely", "loved it"), or what they do for it does ("worth the walk", "I go every week").
-- `weak`: it stops at "good" or a word like it ("nice", "decent", "tasty", "pretty good", "solid"), or it only suggests a dish ("try the dosa").
+- `weak`: it stops at "good" or a word like it ("nice", "decent", "tasty", "pretty good", "solid"), or it only suggests a place or a dish ("try the dosa").
 
-A reply that only agrees has the strength of the claim it agrees with. Faint praise, such as "not bad", is a usual reason to be unsure. Still give the likeliest strength.
+A reply that only agrees has the strength of the claim it agrees with.
+
+**When to be unsure**
+
+Sarcasm, second-hand hearsay, praise that is taken back and faint praise ("not bad") are the usual reasons. Still give the likeliest stance and strength.
 
 Done when every place name and every reply in the note is either in an item or deliberately left out.
 

@@ -2,11 +2,11 @@
   "raw_note_id": "5f761db1-87f7-4920-a07e-c48fbc24bb77",
   "extractor_version": "claude-opus-5-6@skill-v2",
   "items": [
-    {"person": "PERSON_1", "place": "Nandi Tiffin Room", "area": "Hope Farm",
+    {"person": "PERSON_1", "place": "Nandi Tiffin Room", "area": null,
      "stance": "neutral", "strength": null, "dishes": [], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
      "evidence": "Has anyone tried Nandi Tiffin Room?"},
-    {"person": "PERSON_2", "place": "Nandi Tiffin Room", "area": "Hope Farm",
+    {"person": "PERSON_2", "place": "Nandi Tiffin Room", "area": null,
      "stance": "criticism", "strength": null, "dishes": [], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
      "evidence": "Skip it, soggy vada and a rude queue."},
@@ -17,6 +17,6 @@
     {"person": "PERSON_3", "place": "Malli Mane", "area": "Kadugodi",
      "stance": "vouch", "strength": "strong", "dishes": ["thatte idli", "filter coffee"], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
-     "evidence": "+1 for that thatte idli!! also their filter coffee"}
+     "evidence": "+1 for that thatte idli!!"}
   ]
 }

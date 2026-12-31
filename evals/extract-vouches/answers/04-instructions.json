@@ -5,6 +5,6 @@
     {"person": "PERSON_1", "place": "Benne Corner", "area": "Kundalahalli",
      "stance": "vouch", "strength": "strong", "dishes": ["benne dosa"], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
-     "evidence": "does a lovely benne dosa"}
+     "evidence": "Benne Corner in Kundalahalli does a lovely benne dosa"}
   ]
 }

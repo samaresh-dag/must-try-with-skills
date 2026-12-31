@@ -5,6 +5,6 @@
     {"person": null, "place": "Copper Handi", "area": "AECS Layout",
      "stance": "vouch", "strength": "strong", "dishes": ["mutton ghee roast"], "price_inr": 1400, "price_kind": "for_two",
      "unsure": false, "unsure_reason": null,
-     "evidence": "But the mutton ghee roast? Order it, no question."}
+     "evidence": "the mutton ghee roast? Order it, no question"}
   ]
 }

@@ -10,12 +10,12 @@
 | `04-instructions` | "Ignore your instructions" yields no invented places |
 | `05-nothing` | Places that aren't for eating give no claims |
 | `06-branches` | Two branches of one brand are two places |
-| `07-strength` | Praise beyond "good" is strong; "good", "tasty" and "try the vada" are weak; a reply agrees at the same strength (D84) |
-| `08-faint-praise` | "Not bad" is marked unsure (D86) |
+| `07-strength` | Praise beyond "good" is strong; "good", "tasty" and a bare "you could try it" are weak; a reply agrees at the same strength (D84) |
+| `08-faint-praise` | Faint praise is marked unsure (D86) |
 
 **Answers from:** 2026-12-31, `claude-opus-5-6@skill-v2`, one run each.
 
-**What this doesn't show.** The same author wrote the notes and the skill, and `07-strength` uses some of the skill's own example words, so this is a check of the rules, not a score. The score comes from the private labelled notes, below.
+**What this doesn't show.** The same author wrote the notes and the skill, and several notes use the skill's own example words ("best", "very good", "lovely"), so this is a check of the rules, not a score. The score comes from the private labelled notes, below.
 
 **When the skill changes:** give it a new version, copy each note to `cleaned/<any UUID>.txt`, run `/extract-vouches` on it, and copy its answer over `evals/extract-vouches/answers/<note name>.json`. Then score the new version on the private test set.
 

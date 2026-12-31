@@ -21,10 +21,13 @@ CLAIM = {
 
 
 def claim(**changes):
-    """The invented claim with any part changed. Only a Vouch has a strength."""
-    if changes.get("stance", "vouch") != "vouch":
-        changes = {"strength": None} | changes
-    return CLAIM | changes
+    """The invented claim with any part changed."""
+    return CLAIM | only_a_vouch_has_strength(changes)
+
+
+def only_a_vouch_has_strength(changes):
+    """Changing a Vouch to another stance takes its strength away too."""
+    return changes if changes.get("stance", "vouch") == "vouch" else {"strength": None} | changes
 
 
 def write_answer(folder, note_id, **changes):

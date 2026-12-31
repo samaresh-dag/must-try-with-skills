@@ -4,7 +4,7 @@
   "items": [
     {"person": null, "place": "Udaya Mess", "area": null,
      "stance": "vouch", "strength": "weak", "dishes": ["pongal"], "price_inr": null, "price_kind": null,
-     "unsure": true, "unsure_reason": "\"Not bad at all, actually\" is faint praise that could be read as a neutral remark or as stronger, surprised approval.",
-     "evidence": "The pongal at Udaya Mess is not bad at all, actually."}
+     "unsure": true, "unsure_reason": "\"Did the job, no complaints\" is faint praise that could be read as neutral rather than a recommendation.",
+     "evidence": "The pongal at Udaya Mess did the job, no complaints from me."}
   ]
 }

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from samples import LINK, TEXT
+from samples import LINK, TEXT, only_a_vouch_has_strength
 
 VERSION = "claude-opus-5-6@skill-v1"
 SCORES = "select extractor_version, mentions, passed from musttry.extractor_scores"
@@ -20,10 +20,6 @@ SCORES = "select extractor_version, mentions, passed from musttry.extractor_scor
 
 def note_id(number):
     return str(uuid.UUID(int=number))
-
-
-def only_a_vouch_has_strength(changes):
-    return changes if changes.get("stance", "vouch") == "vouch" else {"strength": None} | changes
 
 
 def label(number, **changes):
@@ -217,6 +213,37 @@ def test_weak_praise_called_strong_only_counts_against_strength(
     assert "Cafe 1: strong, labelled weak" in result.stdout
 
 
+def test_the_pass_marks_are_the_agreed_ones(musttry, exam, results):
+    musttry(*exam.write())
+
+    assert {name: saved["pass_mark"] for name, saved in results().items()} == {
+        "place_precision": 0.90,
+        "place_recall": 0.80,
+        "stance_right": 0.85,
+        "strong_kept": 0.90,
+        "strength_right": 0.80,
+        "dish_precision": 0.80,
+        "evidence_in_note": 1.0,
+        "invented_prices": 0.0,
+        "place_precision_not_given": None,
+        "place_recall_not_given": None,
+    }
+
+
+@pytest.mark.parametrize(
+    "spoil_mention",
+    [
+        pytest.param(lambda m: m.pop("strength"), id="forgotten"),
+        pytest.param(lambda m: m.update(stance="criticism"), id="on a criticism"),
+        pytest.param(lambda m: m.update(stance=None), id="on an unlabelled mention"),
+    ],
+)
+def test_a_strength_label_in_the_wrong_place_is_refused(musttry, exam, query, spoil_mention):
+    spoil_mention(exam.labels[1]["mentions"][0])
+
+    assert_not_scored(musttry(*exam.write()), query, "note 2")
+
+
 def test_strong_praise_claude_is_unsure_about_is_not_lost(musttry, exam, results):
     exam.runs[0][1] = [claim(1, strength="weak", unsure=True, unsure_reason="Faint praise")]
     result = musttry(*exam.write())
@@ -228,10 +255,11 @@ def test_strong_praise_claude_is_unsure_about_is_not_lost(musttry, exam, results
 
 def test_a_strength_the_owner_could_not_call_is_not_scored(musttry, exam, results):
     exam.labels[0]["mentions"][0]["strength"] = None
-    musttry(*exam.write())
+    result = musttry(*exam.write())
 
     assert results()["strength_right"]["runs"] == [{"hits": 20, "total": 20}] * 3
     assert results()["strong_kept"]["runs"] == [{"hits": 20, "total": 20}] * 3
+    assert "Vouches with no strength label, so not scored on it: 1" in result.stdout
 
 
 def test_a_wrong_stance_is_not_also_a_wrong_strength(musttry, exam, results):

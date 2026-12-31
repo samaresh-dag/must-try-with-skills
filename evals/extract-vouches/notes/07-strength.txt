@@ -2,8 +2,8 @@ PERSON_1: Best dosa in Varthur is at Hosa Ruchi.
 PERSON_2: Agreed!
 PERSON_3: Kaveri Tiffins has good idlis.
 PERSON_4: +1 for Kaveri Tiffins
-PERSON_5: Try the vada at Nalpak Corner.
-PERSON_6: Maitri Mess is worth the walk for the lemon rice.
+PERSON_5: You could try Nalpak Corner.
+PERSON_6: I drive across town to Maitri Mess most Sundays for the lemon rice.
 PERSON_7: The filter coffee at Cafe Tulasi is very good.
 PERSON_8: Tasty kebabs at Grill Adda.
 PERSON_9: The biryani at Zaiqa House is delicious, the raita is okay.

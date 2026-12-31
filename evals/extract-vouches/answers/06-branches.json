@@ -5,7 +5,7 @@
     {"person": null, "place": "Sagar Darshini", "area": "ITPL",
      "stance": "vouch", "strength": "strong", "dishes": ["masala dosa", "coffee"], "price_inr": 120, "price_kind": "per_person",
      "unsure": false, "unsure_reason": null,
-     "evidence": "The Sagar Darshini in ITPL is my go-to: crisp masala dosa, strong coffee"},
+     "evidence": "The Sagar Darshini in ITPL is my go-to"},
     {"person": null, "place": "Sagar Darshini", "area": "Whitefield main road",
      "stance": "criticism", "strength": null, "dishes": [], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,

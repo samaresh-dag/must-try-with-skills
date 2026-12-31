@@ -188,6 +188,8 @@ def _score(conn: psycopg.Connection, args: argparse.Namespace) -> None:
 def _show_score(score: Score) -> None:
     print(f"Extractor: {score.extractor_version}")
     print(f"Labelled mentions: {score.mentions}")
+    if score.without_strength:
+        print(f"Vouches with no strength label, so not scored on it: {score.without_strength}")
     print(f"{'':<33}{'worst run':<16}{'95% range':<13}{'3 runs':<13}{'pass mark':<11}")
     for result in score.results:
         print(_score_line(result))

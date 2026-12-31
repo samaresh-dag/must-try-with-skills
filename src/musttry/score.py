@@ -84,6 +84,13 @@ class TestSet:
         return sum(m.stance is not None for note in self.notes for m in note.mentions)
 
     @property
+    def without_strength(self) -> int:
+        """Vouches whose strength the owner couldn't call, or forgot to."""
+        return sum(
+            m.stance == "vouch" and m.strength is None for note in self.notes for m in note.mentions
+        )
+
+    @property
     def test_set_hash(self) -> str:
         return _hash(
             {
@@ -190,6 +197,7 @@ class Result:
 class Score:
     extractor_version: str
     mentions: int
+    without_strength: int
     results: list[Result]
     disagreements: list[str]  # quotes notes and labels: for the owner's screen only
     test_set_hash: str
@@ -251,6 +259,7 @@ def score_runs(test_set: TestSet, folders: list[Path]) -> Score:
     return Score(
         extractor_version=versions.pop(),
         mentions=test_set.mentions,
+        without_strength=test_set.without_strength,
         results=[Result(m, [run[m.name] for run in tallies]) for m in MEASURES],
         disagreements=disagreements,
         test_set_hash=test_set.test_set_hash,
