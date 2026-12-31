@@ -36,6 +36,8 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 | Of the places it found, how many are right (precision) | ≥ 0.90 |
 | Of the real places, how many it found (recall) | ≥ 0.80 |
 | Vouch, Criticism or neutral is right | ≥ 0.85 |
+| Of the strong Vouches, how many weren't lost as weak (D87) | ≥ 0.90 |
+| Strong or weak is right (D87) | ≥ 0.80 |
 | Of the dishes it listed, how many are right | ≥ 0.80 |
 | Evidence is word for word in the note | 100% |
 | Invented prices | 0 |
@@ -50,7 +52,8 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 - [ ] 100% of rejected rows have a reason, enforced by the database.
 - [ ] Every item ends as exactly one Candidate: items in = Candidates out.
 - [ ] A Vouch with no dish waits as `needs_dish` and can't be approved.
-- [ ] A claim marked unsure is never rejected as `not_a_vouch`; it waits for the owner with its reason (D40).
+- [ ] A Vouch with only weak praise is rejected as `praise_too_weak` (D84).
+- [ ] A claim marked unsure is never rejected as `not_a_vouch` or `praise_too_weak`; it waits for the owner with its reason (D40).
 - [ ] The owner can reject a Candidate, and a reason is required (D42).
 - [ ] Replay test: a new version supersedes undecided Candidates and changes **0** the owner decided.
 

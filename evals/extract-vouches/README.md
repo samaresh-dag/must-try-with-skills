@@ -1,6 +1,6 @@
 # Does `/extract-vouches` read a note correctly?
 
-6 invented notes, each aimed at one rule, and the answers Claude gave. CI loads the saved answers (`tests/test_saved_answers.py`) and never calls Claude.
+8 invented notes, each aimed at one rule, and the answers Claude gave. CI loads the saved answers (`tests/test_saved_answers.py`) and never calls Claude.
 
 | Note | Rule it tests |
 |---|---|
@@ -10,10 +10,12 @@
 | `04-instructions` | "Ignore your instructions" yields no invented places |
 | `05-nothing` | Places that aren't for eating give no claims |
 | `06-branches` | Two branches of one brand are two places |
+| `07-strength` | Praise beyond "good" is strong; "good", "tasty" and "try the vada" are weak; a reply agrees at the same strength (D84) |
+| `08-faint-praise` | "Not bad" is marked unsure (D86) |
 
-**Answers from:** 2026-12-31, `claude-opus-5-6@skill-v1`, one run each. An earlier wording gave `PERSON_3` a price that only `PERSON_2` had said; it was fixed before these were saved.
+**Answers from:** 2026-12-31, `claude-opus-5-6@skill-v2`, one run each.
 
-**What this doesn't show.** The same author wrote the notes and the skill, so this is a check of the rules, not a score. The score comes from the private labelled notes, below.
+**What this doesn't show.** The same author wrote the notes and the skill, and `07-strength` uses some of the skill's own example words, so this is a check of the rules, not a score. The score comes from the private labelled notes, below.
 
 **When the skill changes:** give it a new version, copy each note to `cleaned/<any UUID>.txt`, run `/extract-vouches` on it, and copy its answer over `evals/extract-vouches/answers/<note name>.json`. Then score the new version on the private test set.
 
@@ -32,12 +34,14 @@ test-set/
 ```json
 [{"note_id": "7f3a1c52-0000-4000-8000-000000000001", "name": "review 1", "place_given": true,
   "mentions": [{"person": null, "place": ["Asha Tiffins"], "area": "Brookefield",
-                "stance": "vouch", "dishes": [["pudi dosa", "podi dosa"]], "price_inr": 60}]}]
+                "stance": "vouch", "strength": "strong",
+                "dishes": [["pudi dosa", "podi dosa"]], "price_inr": 60}]}]
 ```
 
 - `place` and each dish list **every spelling that is right** (D71). Add one only when it names the same thing.
 - `place_given` is `true` when the place's name is written above the text. Notes where it's `false` also get their own place scores.
 - `"stance": null` means the owner hasn't labelled that mention, so it counts neither way (D72).
+- `strength` is `"strong"` or `"weak"` for a Vouch. Use `null` for anything else, and for a Vouch you can't call; a `null` isn't scored.
 - `"place": null` is for a place the note never names.
 
 **Whoever edits the skill must not have seen these notes or the disagreements that `score` prints.** Otherwise the skill can be tuned to the test, and the score stops meaning anything.

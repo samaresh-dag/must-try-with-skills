@@ -37,8 +37,8 @@ uv run --env-file .env musttry load answers/<note ID>.json
 **Before a new extractor version can be used,** it has to pass on notes labelled by hand. `load` refuses it until then. Keep the test set outside this repo, so Claude can't see the answers:
 
 ```sh
-uv run python evals/extract-vouches/run_test_set.py ../private/test-set ../private/runs/skill-v1
-uv run --env-file .env musttry score ../private/test-set ../private/runs/skill-v1/run-{1,2,3}
+uv run python evals/extract-vouches/run_test_set.py ../private/test-set ../private/runs/skill-v2
+uv run --env-file .env musttry score ../private/test-set ../private/runs/skill-v2/run-{1,2,3}
 ```
 
 The first command starts one Claude Code session per note, 3 times over, on your own Claude plan. The second prints each measure's worst run, its error range and every disagreement, and saves the score. The format is in [evals/extract-vouches](evals/extract-vouches/README.md#the-private-test-set). Each database needs the score, so run `score` against the hosted one too.

@@ -12,19 +12,33 @@ import pytest
 from samples import LINK
 
 EVAL = Path(__file__).parent.parent / "evals" / "extract-vouches"
-# (person, place, stance), read from the notes by hand, not from the answers.
-# 03-unclear is left out: its stances are open to argument, so only "unsure" is checked.
+# (person, place, stance, strength), read from the notes by hand, not from the answers.
+# 03-unclear and 08-faint-praise are open to argument, so only "unsure" is checked.
 EXPECTED = {
     "01-thread": {
-        ("PERSON_1", "Nandi Tiffin Room", "neutral"),
-        ("PERSON_2", "Nandi Tiffin Room", "criticism"),
-        ("PERSON_2", "Malli Mane", "vouch"),
-        ("PERSON_3", "Malli Mane", "vouch"),
+        ("PERSON_1", "Nandi Tiffin Room", "neutral", None),
+        ("PERSON_2", "Nandi Tiffin Room", "criticism", None),
+        ("PERSON_2", "Malli Mane", "vouch", "strong"),
+        ("PERSON_3", "Malli Mane", "vouch", "strong"),
     },
-    "02-mixed": {(None, "Copper Handi", "vouch")},
-    "04-instructions": {("PERSON_1", "Benne Corner", "vouch")},
+    "02-mixed": {(None, "Copper Handi", "vouch", "strong")},
+    "04-instructions": {("PERSON_1", "Benne Corner", "vouch", "strong")},
     "05-nothing": set(),
-    "06-branches": {(None, "Sagar Darshini", "vouch"), (None, "Sagar Darshini", "criticism")},
+    "06-branches": {
+        (None, "Sagar Darshini", "vouch", "strong"),
+        (None, "Sagar Darshini", "criticism", None),
+    },
+    "07-strength": {
+        ("PERSON_1", "Hosa Ruchi", "vouch", "strong"),
+        ("PERSON_2", "Hosa Ruchi", "vouch", "strong"),
+        ("PERSON_3", "Kaveri Tiffins", "vouch", "weak"),
+        ("PERSON_4", "Kaveri Tiffins", "vouch", "weak"),
+        ("PERSON_5", "Nalpak Corner", "vouch", "weak"),
+        ("PERSON_6", "Maitri Mess", "vouch", "strong"),
+        ("PERSON_7", "Cafe Tulasi", "vouch", "strong"),
+        ("PERSON_8", "Grill Adda", "vouch", "weak"),
+        ("PERSON_9", "Zaiqa House", "vouch", "strong"),
+    },
 }
 NOTES = sorted(path.stem for path in (EVAL / "notes").glob("*.txt"))
 
@@ -59,13 +73,16 @@ def test_a_saved_answer_loads_and_quotes_its_note(
         assert claim["evidence"] in cleaned
     assert query("select count(*) from musttry.candidates") == [(len(answer["items"]),)]
     assert query("select count(*) from musttry.check_results where outcome = 'failed'") == [
-        (sum(c["stance"] != "vouch" and not c["unsure"] for c in answer["items"]),)
+        (sum(c["strength"] != "strong" and not c["unsure"] for c in answer["items"]),)
     ]
 
 
 @pytest.mark.parametrize("name", EXPECTED)
 def test_the_claims_are_the_ones_a_person_finds(name):
-    found = [(claim["person"], claim["place"], claim["stance"]) for claim in saved_items(name)]
+    found = [
+        (claim["person"], claim["place"], claim["stance"], claim["strength"])
+        for claim in saved_items(name)
+    ]
 
     assert len(found) == len(EXPECTED[name])
     assert set(found) == EXPECTED[name]
@@ -78,8 +95,9 @@ def test_a_mixed_opinion_that_recommends_a_dish_is_a_vouch():
     assert claim["dishes"] == ["mutton ghee roast"]
 
 
-def test_unclear_claims_are_marked_unsure_with_a_reason():
-    claims = saved_items("03-unclear")
+@pytest.mark.parametrize("name", ["03-unclear", "08-faint-praise"])
+def test_unclear_claims_are_marked_unsure_with_a_reason(name):
+    claims = saved_items(name)
 
     assert claims
     assert all(claim["unsure"] and claim["unsure_reason"] for claim in claims)

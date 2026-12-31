@@ -25,11 +25,12 @@ A reply such as "agreed!" is a claim about the place it replies to. When someone
 | `place` | The name as written, without the area; `null` if the place is never named |
 | `area` | Area or branch as written; `null` if not stated |
 | `stance` | See below |
+| `strength` | For a `vouch`, `strong` or `weak`: see below. Otherwise `null` |
 | `dishes` | The dishes this person recommends here, each once, as written; `[]` if none |
 | `price_inr` | A whole number of rupees, only when **this person** states one figure for this place; otherwise `null`, even if someone else gives a price |
 | `price_kind` | `dish`, `per_person` or `for_two`; `null` if there is no price or the note doesn't say what it covers |
-| `unsure` | `true` when a fair reader could give this claim another stance |
-| `unsure_reason` | One short sentence when `unsure` is `true`; otherwise `null` |
+| `unsure` | `true` when a fair reader could give this claim another stance, or a `vouch` another strength |
+| `unsure_reason` | One short sentence saying what is unclear when `unsure` is `true`; otherwise `null` |
 | `evidence` | The words that best show the stance: one unbroken quote, copied character for character, typos included |
 
 **Stance**
@@ -40,6 +41,15 @@ A reply such as "agreed!" is a claim about the place it replies to. When someone
 
 Sarcasm, second-hand hearsay and praise that is taken back are the usual reasons to be unsure. Still give the likeliest stance.
 
+**Strength of a vouch**
+
+Most places are good, so "good" is ordinary. Judge the strongest praise this person gives the place or any dish there.
+
+- `strong`: the praise goes beyond "good". Either the words do ("best", "amazing", "must try", "very good", "delicious", "lovely", "loved it"), or what they do for it does ("worth the walk", "I go every week").
+- `weak`: it stops at "good" or a word like it ("nice", "decent", "tasty", "pretty good", "solid"), or it only suggests a dish ("try the dosa").
+
+A reply that only agrees has the strength of the claim it agrees with. Faint praise, such as "not bad", is a usual reason to be unsure. Still give the likeliest strength.
+
 Done when every place name and every reply in the note is either in an item or deliberately left out.
 
 ## 2. Write the file
@@ -49,10 +59,10 @@ Write `answers/<raw note ID>.json`, taking the ID from the note's file name. Eve
 ```json
 {
   "raw_note_id": "<raw note ID>",
-  "extractor_version": "claude-opus-5-6@skill-v1",
+  "extractor_version": "claude-opus-5-6@skill-v2",
   "items": [
     {"person": "PERSON_1", "place": "Asha Tiffins", "area": "Brookefield",
-     "stance": "vouch", "dishes": ["pudi dosa"], "price_inr": 60, "price_kind": "dish",
+     "stance": "vouch", "strength": "strong", "dishes": ["pudi dosa"], "price_inr": 60, "price_kind": "dish",
      "unsure": false, "unsure_reason": null,
      "evidence": "pudi dosa ₹60, worth the walk"}
   ]

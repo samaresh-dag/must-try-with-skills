@@ -6,7 +6,7 @@ All notes and answers are invented, and nothing here calls Claude.
 import psycopg
 import pytest
 from psycopg.types.json import Jsonb
-from samples import CLAIM, LINK, VERSION, write_answer
+from samples import CLAIM, LINK, VERSION, claim, write_answer
 
 CANDIDATES = "select item_number, state, reject_reason from musttry.candidates order by item_number"
 
@@ -17,14 +17,16 @@ def test_a_good_claim_becomes_a_pending_candidate(musttry, answer_file, query):
     assert result.returncode == 0, result.stderr
     assert query(CANDIDATES) == [(1, "pending", None)]
     assert query(
-        "select stand_in, place, area, stance, dishes, price_inr, price_kind, unsure_reason,"
-        " evidence, r.command from musttry.candidates join musttry.pipeline_runs r using (run_id)"
+        "select stand_in, place, area, stance, strength, dishes, price_inr, price_kind,"
+        " unsure_reason, evidence, r.command"
+        " from musttry.candidates join musttry.pipeline_runs r using (run_id)"
     ) == [
         (
             None,
             "Asha Tiffins",
             "Brookefield",
             "vouch",
+            "strong",
             ["Pudi dosa"],
             60,
             "dish",
@@ -72,7 +74,7 @@ def thread_answer(musttry, note, query, passed_version, tmp_path):
     [(raw_note_id,)] = query("select raw_note_id::text from musttry.raw_notes")
 
     def write(**changes):
-        return write_answer(tmp_path, raw_note_id, items=[CLAIM | changes])
+        return write_answer(tmp_path, raw_note_id, items=[claim(**changes)])
 
     return write
 
@@ -92,6 +94,7 @@ def thread_answer(musttry, note, query, passed_version, tmp_path):
             ("skipped", None, "5 to 10000"),
         ),
         ({}, "is_a_vouch", ("passed", "vouch", "vouch")),
+        ({}, "praise_is_strong", ("passed", "strong", "strong")),
     ],
 )
 def test_a_claim_that_passes_or_skips_a_check_waits(
@@ -145,6 +148,18 @@ def test_a_claim_that_passes_or_skips_a_check_waits(
             ("failed", "neutral", "vouch"),
             "not_a_vouch",
         ),
+        (
+            {"strength": "weak"},
+            "praise_is_strong",
+            ("failed", "weak", "strong"),
+            "praise_too_weak",
+        ),
+        (
+            {"strength": "weak", "dishes": []},
+            "praise_is_strong",
+            ("failed", "weak", "strong"),
+            "praise_too_weak",
+        ),
     ],
 )
 def test_a_claim_that_fails_a_check_is_rejected_with_its_reason(
@@ -181,8 +196,9 @@ def test_every_check_is_saved_even_when_the_first_one_fails(musttry, thread_answ
     musttry("load", thread_answer(**wrong, stance="neutral"))
 
     assert query(CANDIDATES) == [(1, "rejected", "no_place_name")]
-    assert query("select outcome, count(*) from musttry.check_results group by 1") == [
-        ("failed", 5)
+    assert query("select outcome, count(*) from musttry.check_results group by 1 order by 1") == [
+        ("failed", 5),
+        ("skipped", 1),  # only a Vouch has praise to weigh
     ]
 
 
@@ -191,7 +207,7 @@ MIXED = [
     CLAIM | {"dishes": []},
     CLAIM | {"price_inr": 560066},
     CLAIM | {"person": "PERSON_1"},
-    CLAIM | {"stance": "neutral", "unsure": True, "unsure_reason": "It may be sarcasm"},
+    claim(stance="neutral", unsure=True, unsure_reason="It may be sarcasm"),
 ]
 
 
@@ -250,6 +266,8 @@ def test_an_answer_saved_before_the_gate_existed_gets_its_candidates(
         "update musttry.candidates set dishes = '{\"\"}'",
         "update musttry.candidates set dishes = '{Pudi dosa,\" \"}'",
         "update musttry.candidates set dishes = '{NULL}'",
+        "update musttry.candidates set strength = 'good'",
+        "update musttry.candidates set stance = 'criticism'",
     ],
 )
 def test_the_database_refuses_a_candidate_that_breaks_the_rules(
@@ -318,14 +336,15 @@ def test_an_unsure_vouch_without_a_dish_waits_for_one_and_keeps_its_reason(
     ]
 
 
-def test_the_database_refuses_to_reject_an_unsure_claim_as_not_a_vouch(
-    musttry, thread_answer, database_url
+@pytest.mark.parametrize("reason", ["not_a_vouch", "praise_too_weak"])
+def test_the_database_refuses_to_reject_an_unsure_claim_on_what_is_unclear(
+    musttry, thread_answer, database_url, reason
 ):
     musttry("load", thread_answer(unsure=True, unsure_reason="It may be sarcasm"))
 
     with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.CheckViolation):
         conn.execute(
-            "update musttry.candidates set state = 'rejected', reject_reason = 'not_a_vouch'"
+            "update musttry.candidates set state = 'rejected', reject_reason = %s", (reason,)
         )
 
 
@@ -344,3 +363,12 @@ def test_the_database_refuses_to_change_a_check_result(
 
     with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.RestrictViolation):
         conn.execute(statement)
+
+
+def test_an_unsure_vouch_with_weak_praise_waits(musttry, thread_answer, query):
+    musttry("load", thread_answer(strength="weak", unsure=True, unsure_reason="Faint praise"))
+
+    assert query("select state, strength, unsure_reason from musttry.candidates") == [
+        ("pending", "weak", "Faint praise")
+    ]
+    assert check(query, "praise_is_strong") == ("skipped", "weak", "strong")

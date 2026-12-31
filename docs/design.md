@@ -68,21 +68,21 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 ```json
 {
   "raw_note_id": "7f3a…",
-  "extractor_version": "claude-opus-5-6@skill-v1",
+  "extractor_version": "claude-opus-5-6@skill-v2",
   "items": [
     {"person": "PERSON_1", "place": "Asha Tiffins", "area": "Brookefield",
-     "stance": "vouch", "dishes": ["pudi dosa"], "price_inr": 60, "price_kind": "dish",
+     "stance": "vouch", "strength": "strong", "dishes": ["pudi dosa"], "price_inr": 60, "price_kind": "dish",
      "unsure": false, "unsure_reason": null,
      "evidence": "pudi dosa ₹60, worth the walk"},
     {"person": "PERSON_2", "place": "Asha Tiffins", "area": "Brookefield",
-     "stance": "vouch", "dishes": ["pudi dosa"], "price_inr": null, "price_kind": null,
+     "stance": "vouch", "strength": "strong", "dishes": ["pudi dosa"], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
      "evidence": "agreed, that pudi dosa!"}
   ]
 }
 ```
 
-`stance` is `vouch`, `criticism` or `neutral`. `price_kind` is `dish`, `per_person` or `for_two` (D67). The owner runs `musttry load`, confirms the model, and the answer is saved as one row (D66).
+`stance` is `vouch`, `criticism` or `neutral`. A Vouch also has a `strength`, `strong` or `weak` (D85). `price_kind` is `dish`, `per_person` or `for_two` (D67). The owner runs `musttry load`, confirms the model, and the answer is saved as one row (D66).
 
 **3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
@@ -131,6 +131,7 @@ A decision the owner made is never overwritten by the pipeline.
 | The text says | What happens |
 |---|---|
 | "Order the meals, avoid the biryani" | It recommends a dish, so it's a Vouch for the meals |
+| "Good dosa", and nothing stronger | It's a weak Vouch, so it's rejected (D84) |
 | Something Claude can't call either way | Marked unsure with a reason, and the owner decides |
 
 ### Criticism (D12)
@@ -167,9 +168,10 @@ real note ───────► answer file ───────────
 | The person, when given, exists in the note | `unknown_person` |
 | Price is within the configured range, ₹5 to ₹10,000, when given (D82) | `price_out_of_range` |
 | Stance is a Vouch, or Criticism of a live Spot | `not_a_vouch`; an unsure claim skips this check and waits for the owner (D40) |
+| A Vouch has strong praise | `praise_too_weak`; an unsure claim skips this check too (D84, D86) |
 | A Vouch has at least one dish | Not rejected: waits as `needs_dish` (D22, D81) |
 
-The 5 checks that have a reject reason all run, and each is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
+The 6 checks that have a reject reason all run, and each is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
 
 At Approval, the pin must also be inside the Bengaluru region.
 

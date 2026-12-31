@@ -23,6 +23,7 @@ def _filled_in(text: str) -> str:
 FilledText = Annotated[str, AfterValidator(_filled_in)]
 StandIn = Annotated[str, Field(pattern=r"^PERSON_[1-9][0-9]*$")]
 Stance = Literal["vouch", "criticism", "neutral"]
+Strength = Literal["strong", "weak"]
 
 
 class Strict(BaseModel):
@@ -36,6 +37,7 @@ class Claim(Strict):
     place: FilledText | None
     area: FilledText | None
     stance: Stance
+    strength: Strength | None
     dishes: list[FilledText]
     price_inr: int | None
     price_kind: Literal["dish", "per_person", "for_two"] | None
@@ -45,6 +47,8 @@ class Claim(Strict):
 
     @model_validator(mode="after")
     def _agrees_with_itself(self) -> Self:
+        if (self.stance == "vouch") != (self.strength is not None):
+            raise ValueError("a claim has a strength exactly when it is a vouch")
         if self.unsure != (self.unsure_reason is not None):
             raise ValueError("a claim has a reason exactly when it is unsure")
         if self.price_kind is not None and self.price_inr is None:

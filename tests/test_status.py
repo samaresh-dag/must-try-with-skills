@@ -3,7 +3,7 @@
 import uuid
 
 import psycopg
-from samples import CLAIM, LINK, TEXT
+from samples import CLAIM, LINK, TEXT, claim
 
 
 def test_status_shows_recent_runs_newest_first(musttry, note, tmp_path):
@@ -68,7 +68,7 @@ def test_status_shows_who_waits_and_why_others_were_rejected(musttry, answer_fil
     items = [
         CLAIM,
         CLAIM | {"place": "Malli Mane", "area": None, "dishes": []},
-        CLAIM | {"place": "Benne Corner", "stance": "neutral"} | sarcasm,
+        claim(place="Benne Corner", stance="neutral", **sarcasm),
         CLAIM | {"place": "Too Dear", "price_inr": 560066},
         CLAIM | {"place": "Too Cheap", "price_inr": 1},
         CLAIM | {"place": None},

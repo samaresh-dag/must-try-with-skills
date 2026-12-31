@@ -10,6 +10,7 @@ CLAIM = {
     "place": "Asha Tiffins",
     "area": "Brookefield",
     "stance": "vouch",
+    "strength": "strong",
     "dishes": ["Pudi dosa"],
     "price_inr": 60,
     "price_kind": "dish",
@@ -17,6 +18,13 @@ CLAIM = {
     "unsure_reason": None,
     "evidence": "pudi dosa ₹60, worth the walk",
 }
+
+
+def claim(**changes):
+    """The invented claim with any part changed. Only a Vouch has a strength."""
+    if changes.get("stance", "vouch") != "vouch":
+        changes = {"strength": None} | changes
+    return CLAIM | changes
 
 
 def write_answer(folder, note_id, **changes):

@@ -26,6 +26,7 @@ from musttry.load import (
     FilledText,
     Stance,
     StandIn,
+    Strength,
     Strict,
     read_answer,
     refuse_repeats,
@@ -43,18 +44,21 @@ class Mention(Strict):
 
     Places and dishes list every spelling the owner accepts; a NULL place is one the note
     never names. A NULL stance means the owner hasn't labelled this mention, so finding it is
-    neither right nor wrong.
+    neither right nor wrong. A Vouch with a NULL strength is one the owner couldn't call.
     """
 
     person: StandIn | None
     place: Spellings | None
     area: FilledText | None
     stance: Stance | None
+    strength: Strength | None
     dishes: list[Spellings]
     price_inr: int | None
 
     @model_validator(mode="after")
-    def _keeps_dishes_apart(self) -> Self:
+    def _agrees_with_itself(self) -> Self:
+        if self.strength is not None and self.stance != "vouch":
+            raise ValueError("only a vouch has a strength")
         spellings = [name for dish in self.dishes for name in {_plain(s) for s in dish}]
         if len(set(spellings)) < len(spellings):
             raise ValueError("a spelling belongs to one dish, or the order would change the score")
@@ -127,6 +131,8 @@ MEASURES = [
     Measure("place_precision", "Place precision", 0.90),
     Measure("place_recall", "Place recall", 0.80),
     Measure("stance_right", "Stance is right", 0.85),
+    Measure("strong_kept", "Strong Vouches not lost as weak", 0.90),
+    Measure("strength_right", "Strength is right", 0.80),
     Measure("dish_precision", "Dish precision", 0.80),
     Measure("evidence_in_note", "Evidence is word for word", 1.0),
     Measure("invented_prices", "Invented prices", 0.0, lower_is_better=True),
@@ -300,10 +306,20 @@ def _score_run(
             if mention is None:
                 disagree(f"place isn't in the labels: {claim.place} ({claim.person or 'unnamed'})")
             else:
+                unsure = " (unsure)" if claim.unsure else ""
                 count("stance_right", claim.stance == mention.stance)
                 if claim.stance != mention.stance:
-                    unsure = " (unsure)" if claim.unsure else ""
                     disagree(f"{claim.place}: {claim.stance}{unsure}, labelled {mention.stance}")
+                elif mention.strength is not None:  # so both are Vouches
+                    right = claim.strength == mention.strength
+                    count("strength_right", right)
+                    if mention.strength == "strong":
+                        # The owner sees an unsure claim whatever its strength, so it isn't lost.
+                        count("strong_kept", right or claim.unsure)
+                    if not right:
+                        disagree(
+                            f"{claim.place}: {claim.strength}{unsure}, labelled {mention.strength}"
+                        )
 
             # A dish or price at a place that isn't in the labels can't be right either.
             unused = list(mention.dishes) if mention else []

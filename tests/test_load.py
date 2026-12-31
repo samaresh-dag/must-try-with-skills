@@ -90,6 +90,9 @@ def test_an_answer_without_a_version_field_is_refused(musttry, answer_file, quer
     "changes",
     [
         pytest.param({"stance": "positive"}, id="unknown stance"),
+        pytest.param({"strength": "good"}, id="unknown strength"),
+        pytest.param({"strength": None}, id="a vouch without a strength"),
+        pytest.param({"stance": "neutral"}, id="a strength without a vouch"),
         pytest.param({"price_inr": "60"}, id="price as text"),
         pytest.param({"price_inr": None}, id="price kind without a price"),
         pytest.param({"price_kind": "plate"}, id="unknown price kind"),
@@ -114,6 +117,12 @@ def test_one_bad_claim_refuses_the_whole_file(musttry, answer_file, query, chang
     assert_refused(result, query, "claim 2")
     assert "ravi" not in result.stderr
     assert "ravi" not in str(query("select error_message from musttry.pipeline_runs"))
+
+
+def test_an_answer_from_before_strength_existed_is_refused(musttry, answer_file, query):
+    old = {field: value for field, value in CLAIM.items() if field != "strength"}
+
+    assert_refused(musttry("load", answer_file(items=[old])), query, "claim 1, strength")
 
 
 def test_an_answer_for_a_note_that_was_never_saved_is_refused(

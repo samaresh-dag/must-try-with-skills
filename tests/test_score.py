@@ -22,6 +22,10 @@ def note_id(number):
     return str(uuid.UUID(int=number))
 
 
+def only_a_vouch_has_strength(changes):
+    return changes if changes.get("stance", "vouch") == "vouch" else {"strength": None} | changes
+
+
 def label(number, **changes):
     """One mention, as the owner labels it. The first 6 notes don't have their place given."""
     mention = {
@@ -29,9 +33,11 @@ def label(number, **changes):
         "place": [f"Cafe {number}"],
         "area": "Brookefield",
         "stance": "vouch",
+        "strength": "strong",
         "dishes": [["pudi dosa", "podi dosa"]],
         "price_inr": 60,
     }
+    changes = only_a_vouch_has_strength(changes)
     return {
         "note_id": note_id(number),
         "name": f"invented {number}",
@@ -47,13 +53,14 @@ def claim(number, **changes):
         "place": f"Cafe {number}",
         "area": "Brookefield",
         "stance": "vouch",
+        "strength": "strong",
         "dishes": ["Pudi dosa"],
         "price_inr": 60,
         "price_kind": "dish",
         "unsure": False,
         "unsure_reason": None,
         "evidence": f"Cafe {number} in Brookefield",
-    } | changes
+    } | only_a_vouch_has_strength(changes)
 
 
 class Exam:
@@ -160,6 +167,7 @@ def spoil(exam, change, how_many):
             id="invented places",
         ),
         pytest.param("stance_right", lambda n: [claim(n, stance="criticism")], 3, id="stance"),
+        pytest.param("strong_kept", lambda n: [claim(n, strength="weak")], 2, id="lost praise"),
         pytest.param("dish_precision", lambda n: [claim(n, dishes=["vada"])], 4, id="dish"),
         pytest.param("evidence_in_note", lambda n: [claim(n, evidence="So good")], 0, id="quote"),
         pytest.param("invented_prices", lambda n: [claim(n, price_inr=90)], 0, id="price"),
@@ -185,6 +193,7 @@ def test_one_bad_run_fails_the_version_past_the_pass_mark(
     [
         (lambda n: [], 4),
         (lambda n: [claim(n, stance="criticism")], 3),
+        (lambda n: [claim(n, strength="weak")], 2),
         (lambda n: [claim(n, dishes=["vada"])], 4),
     ],
 )
@@ -192,6 +201,44 @@ def test_mistakes_within_the_pass_mark_still_pass(musttry, exam, change, allowed
     spoil(exam, change, allowed)
 
     assert musttry(*exam.write()).returncode == 0
+
+
+@pytest.mark.parametrize(("mistakes", "passes"), [(4, True), (5, False)])
+def test_weak_praise_called_strong_only_counts_against_strength(
+    musttry, exam, results, mistakes, passes
+):
+    for labelled in exam.labels[:mistakes]:
+        labelled["mentions"][0]["strength"] = "weak"
+    result = musttry(*exam.write())
+
+    assert results()["strength_right"]["runs"] == [{"hits": 21 - mistakes, "total": 21}] * 3
+    assert results()["strength_right"]["passed"] is passes
+    assert results()["strong_kept"]["runs"] == [{"hits": 21 - mistakes, "total": 21 - mistakes}] * 3
+    assert "Cafe 1: strong, labelled weak" in result.stdout
+
+
+def test_strong_praise_claude_is_unsure_about_is_not_lost(musttry, exam, results):
+    exam.runs[0][1] = [claim(1, strength="weak", unsure=True, unsure_reason="Faint praise")]
+    result = musttry(*exam.write())
+
+    assert results()["strong_kept"]["runs"][0] == {"hits": 21, "total": 21}
+    assert results()["strength_right"]["runs"][0] == {"hits": 20, "total": 21}
+    assert "Cafe 1: weak (unsure), labelled strong" in result.stdout
+
+
+def test_a_strength_the_owner_could_not_call_is_not_scored(musttry, exam, results):
+    exam.labels[0]["mentions"][0]["strength"] = None
+    musttry(*exam.write())
+
+    assert results()["strength_right"]["runs"] == [{"hits": 20, "total": 20}] * 3
+    assert results()["strong_kept"]["runs"] == [{"hits": 20, "total": 20}] * 3
+
+
+def test_a_wrong_stance_is_not_also_a_wrong_strength(musttry, exam, results):
+    exam.runs[0][1] = [claim(1, stance="neutral")]
+    musttry(*exam.write())
+
+    assert results()["strength_right"]["runs"][0] == {"hits": 20, "total": 20}
 
 
 def test_a_measure_with_nothing_to_measure_is_unknown_and_fails(musttry, exam, results):
@@ -452,7 +499,7 @@ def test_load_accepts_a_version_that_passed(musttry, exam, load_real_note):
 def test_the_newest_score_decides(musttry, exam, load_real_note, query):
     assert musttry(*exam.write()).returncode == 0
     for labelled in exam.labels[:5]:
-        labelled["mentions"][0]["stance"] = "criticism"
+        labelled["mentions"][0] |= {"stance": "criticism", "strength": None}
     assert musttry(*exam.write()).returncode == 1
 
     assert_load_refused(load_real_note(), query, "didn't pass")
@@ -463,7 +510,7 @@ def test_undoing_a_label_change_is_scored_again(musttry, exam, load_real_note, q
     exam.runs[0] |= {n: [claim(n, stance="criticism")] for n in range(1, 6)}
     assert musttry(*exam.write()).returncode == 1
     for labelled in exam.labels[:5]:
-        labelled["mentions"][0]["stance"] = None
+        labelled["mentions"][0] |= {"stance": None, "strength": None}
     exam.labels += [label(n) for n in range(22, 27)]
     exam.notes |= {n: f"Cafe {n} in Brookefield, pudi dosa ₹60" for n in range(22, 27)}
     for run in exam.runs:
@@ -471,7 +518,7 @@ def test_undoing_a_label_change_is_scored_again(musttry, exam, load_real_note, q
     assert musttry(*exam.write()).returncode == 0
     del exam.labels[21:]
     for labelled in exam.labels[:5]:
-        labelled["mentions"][0]["stance"] = "vouch"
+        labelled["mentions"][0] |= {"stance": "vouch", "strength": "strong"}
     result = musttry(*exam.write())
 
     assert result.returncode == 1
@@ -549,7 +596,7 @@ def test_answers_from_two_versions_are_refused(musttry, exam, query):
 
 
 def test_a_test_set_that_is_too_small_is_refused(musttry, exam, query):
-    exam.labels[0]["mentions"][0]["stance"] = None
+    exam.labels[0]["mentions"][0] |= {"stance": None, "strength": None}
 
     assert_not_scored(musttry(*exam.write()), query, "20 labelled mentions")
 

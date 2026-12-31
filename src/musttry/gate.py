@@ -52,8 +52,8 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
             """
             insert into musttry.candidates
                 (extraction_id, item_number, state, reject_reason, stand_in, place, area, stance,
-                 dishes, price_inr, price_kind, unsure_reason, evidence, run_id)
-            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 strength, dishes, price_inr, price_kind, unsure_reason, evidence, run_id)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             on conflict on constraint one_candidate_per_claim do nothing
             returning candidate_id
             """,
@@ -66,6 +66,7 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
                 claim.place,
                 claim.area,
                 claim.stance,
+                claim.strength,
                 claim.dishes,
                 claim.price_inr,
                 claim.price_kind,
@@ -127,6 +128,15 @@ def check_claim(claim: Claim, note_text: str, people: list[str], prices: range) 
             claim.stance,
             "vouch",
             "not_a_vouch",
+        ),
+        Check(
+            "praise_is_strong",
+            "skipped"
+            if claim.unsure or claim.stance != "vouch"
+            else _outcome(claim.strength == "strong"),
+            claim.strength,
+            "strong",
+            "praise_too_weak",
         ),
     ]
 
