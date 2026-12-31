@@ -53,5 +53,5 @@ The private list of places known to exist, used to locate and tell apart vouched
 _Avoid_: Reference data, directory, catalogue
 
 **Candidate**:
-One person's claim about one place, as read from a note, after the automatic checks. It waits for the owner's decision or is rejected with a reason. If approved, it becomes a new **Spot** or adds a **Vouch** to an existing one.
+One person's claim about one place, as read from a note, after the automatic checks. It waits for the owner's decision or is rejected with a reason. A newer reading of the same note supersedes it, unless the owner has already decided. If approved, it becomes a new **Spot** or adds a **Vouch** to an existing one.
 _Avoid_: Draft spot, submission, lead

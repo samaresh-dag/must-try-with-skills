@@ -1,5 +1,6 @@
 """`musttry status`: what the recent runs did. All notes are invented."""
 
+import re
 import uuid
 
 import psycopg
@@ -78,12 +79,17 @@ def test_status_shows_who_waits_and_why_others_were_rejected(musttry, answer_fil
 
     assert result.returncode == 0, result.stderr
     waiting, rejected = result.stdout.split("Waiting Candidates: 3")[1].split("Rejected: 3")
-    lines = [line.strip() for line in waiting.strip().splitlines()]
-    assert lines == [
+    ids, lines = zip(
+        *(line.split(maxsplit=1) for line in waiting.strip().splitlines()), strict=True
+    )
+    assert all(re.fullmatch("[0-9a-f]{8}", short_id) for short_id in ids)
+    assert list(lines) == [
         "pending     Asha Tiffins, Brookefield",
         "needs_dish  Malli Mane, area unknown",
         "pending     Benne Corner, Brookefield (unsure: It may be sarcasm)",
     ]
+    rejected, superseded = rejected.split("Superseded: ")
+    assert superseded.strip() == "0"
     assert [line.split()[:2] for line in rejected.strip().splitlines()] == [
         ["2", "price_out_of_range"],
         ["1", "no_place_name"],
@@ -102,4 +108,4 @@ def test_a_line_break_in_a_claim_cannot_fake_a_status_line(musttry, answer_file)
     result = musttry("status")
 
     assert "Rejected: 9" not in result.stdout.splitlines()
-    assert "  pending     Asha Rejected: 9, Brookefield" in result.stdout.splitlines()
+    assert "  pending     Asha Rejected: 9, Brookefield" in result.stdout

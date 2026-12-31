@@ -8,11 +8,19 @@ from pathlib import Path
 
 import psycopg
 
+from musttry.decide import SHORT_ID, Found, check_reason, find_candidate, reject
 from musttry.errors import MusttryError, safe_message
-from musttry.gate import make_candidates, rejected_counts, waiting_candidates
+from musttry.gate import make_candidates, rejected_counts, superseded_count, waiting_candidates
 from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
 from musttry.load import Answer, read_answer, save_answer
 from musttry.people import parse_people
+from musttry.replay import (
+    Difference,
+    about_to_supersede,
+    differences,
+    lock_note,
+    supersede_undecided,
+)
 from musttry.runs import logged_run, recent_runs
 from musttry.score import (
     RUNS,
@@ -82,6 +90,11 @@ def _parse_args() -> argparse.Namespace:
     )
     score.set_defaults(run=_score)
 
+    rejection = commands.add_parser("reject", help="turn a waiting Candidate away, for good")
+    rejection.add_argument("candidate", metavar="ID", help="its ID, as shown by `musttry status`")
+    rejection.add_argument("reason", metavar="REASON", help="such as not_must_try; see the README")
+    rejection.set_defaults(run=_reject)
+
     status = commands.add_parser("status", help="show recent runs and Candidates")
     status.set_defaults(run=_status)
 
@@ -143,9 +156,12 @@ def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     with logged_run(conn, "load") as (run_id, counts):
         answer = read_answer(args.answer)
         refuse_unless_passed(conn, answer.extractor_version)
-        _confirm_model(answer)
+        _confirm_answer(answer, about_to_supersede(conn, answer))
+        lock_note(conn, answer.raw_note_id)  # only now, so a slow yes holds nobody up
         saved = save_answer(conn, run_id, answer)
         states = make_candidates(conn, run_id, answer)
+        superseded = supersede_undecided(conn, run_id, answer.raw_note_id)
+        differing = differences(conn, answer.raw_note_id)
         counts.update(
             saved=int(saved),
             duplicate=int(not saved),
@@ -154,6 +170,8 @@ def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
             pending=states["pending"],
             needs_dish=states["needs_dish"],
             rejected=states["rejected"],
+            superseded=superseded,
+            differences=len(differing),
         )
     if saved:
         print("Saved 1 new answer.")
@@ -163,10 +181,13 @@ def _load(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         print("This answer was already saved. Nothing changed.")
         return
     print(
-        f"{states.total()} new Candidate{'' if states.total() == 1 else 's'}: "
+        f"{_count(states.total(), 'new Candidate')}: "
         f"{states['pending']} pending, {states['needs_dish']} waiting for a dish, "
         f"{states['rejected']} rejected"
     )
+    if superseded:
+        print(f"Superseded {_count(superseded, 'older Candidate')}, which stay in the database.")
+    _show_differences(differing)
 
 
 def _score(conn: psycopg.Connection, args: argparse.Namespace) -> None:
@@ -217,11 +238,68 @@ def _from_to(ends: tuple[float, float] | None) -> str:
     return "unknown" if ends is None else f"{ends[0]:.2f}-{ends[1]:.2f}"
 
 
-def _confirm_model(answer: Answer) -> None:
+def _count(number: int, thing: str) -> str:
+    return f"{number} {thing}{'' if number == 1 else 's'}"
+
+
+def _show_differences(found: list[Difference]) -> None:
+    if not found:
+        return
+    print(f"\nThe newest reading differs from {len(found)} of your decisions, which stand:")
+    for difference in found:
+        old, new = difference.decided.reading, difference.newest
+        what = "not in the newest answer"
+        if new is not None:
+            what = "; ".join(
+                f"{field}: {_value(getattr(old, field))} -> {_value(getattr(new, field))}"
+                for field in difference.changed
+            )
+        line = (
+            f"{old.place}, {old.area or 'area unknown'}: "
+            f"rejected as {difference.decided.reject_reason}; {what}"
+        )
+        print(f"  {str(difference.decided.candidate_id)[:SHORT_ID]}  {_one_line(line)}")
+
+
+def _value(value: object) -> str:
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, list):
+        return ", ".join(value) or "none"
+    return "unknown" if value is None else str(value)
+
+
+def _confirm_answer(answer: Answer, replaced: list[tuple[str, int]]) -> None:
     # A skill can ask for a model but can't be sure it got it, so the owner has the last word.
     print(f"Extractor: {answer.extractor_version}")
     print(f"Claims: {len(answer.items)}")
+    for version, number in replaced:
+        print(f"{_count(number, 'undecided Candidate')} from {version} will be superseded")
     _ask(f"Did {answer.model} write this answer? [y/N] ")
+
+
+def _reject(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "reject") as (run_id, counts):
+        check_reason(conn, args.reason)
+        candidate = find_candidate(conn, args.candidate)
+        if candidate.waiting:  # otherwise there is nothing to confirm, only to explain
+            _show_candidate(candidate)
+            _ask(f"Reject it as {args.reason}? This can't be undone. [y/N] ")
+        rejected = reject(conn, run_id, candidate.candidate_id, args.reason)
+        counts.update(rejected=int(rejected), duplicate=int(not rejected))
+    if rejected:
+        print("Rejected 1 Candidate.")
+    else:
+        print("You already rejected this Candidate for that reason. Nothing changed.")
+
+
+def _show_candidate(candidate: Found) -> None:
+    print(f"Place: {_one_line(f'{candidate.place}, {candidate.area or "area unknown"}')}")
+    print(f"Stance: {candidate.stance}")
+    print(f"Dishes: {_one_line(', '.join(candidate.dishes)) or 'none'}")
+    if candidate.unsure_reason:
+        print(f"Unsure: {_one_line(candidate.unsure_reason)}")
+    print(f"Quote: {_one_line(candidate.evidence)}")
 
 
 def _hash_secret() -> str:
@@ -264,6 +342,11 @@ def _visible(text: str) -> str:
     return "".join(c if c.isprintable() or c in "\n\t" else f"\\u{ord(c):04x}" for c in text)
 
 
+def _one_line(text: str) -> str:
+    """A line break in a claim could fake another entry."""
+    return _visible(" ".join(text.split()))
+
+
 def _status(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     """Not logged as a run itself, so that looking doesn't push real runs off the list."""
     runs = recent_runs(conn)
@@ -277,9 +360,11 @@ def _status(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     for candidate in waiting:
         unsure = f" (unsure: {candidate.unsure_reason})" if candidate.unsure_reason else ""
         where = f"{candidate.place}, {candidate.area or 'area unknown'}"
-        one_line = " ".join((where + unsure).split())  # a line break could fake another entry
-        print(f"  {candidate.state:<10}  {_visible(one_line)}")
+        short_id = str(candidate.candidate_id)[:SHORT_ID]
+        print(f"  {short_id}  {candidate.state:<10}  {_one_line(where + unsure)}")
     rejected = rejected_counts(conn)
     print(f"\nRejected: {sum(r.count for r in rejected)}")
     for r in rejected:
         print(f"  {r.count:>4}  {r.reason:<18}  {r.description}")
+    print(f"\nSuperseded: {superseded_count(conn)}")
+    _show_differences(differences(conn))

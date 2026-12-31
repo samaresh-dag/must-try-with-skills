@@ -18,6 +18,8 @@ COUNTS = {
     "pending": 1,
     "needs_dish": 0,
     "rejected": 0,
+    "superseded": 0,
+    "differences": 0,
 }
 SAVED = "select raw_note_id::text, extractor_version, answer from musttry.extractions"
 

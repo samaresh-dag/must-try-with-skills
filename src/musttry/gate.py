@@ -11,6 +11,7 @@ import psycopg
 from psycopg.rows import class_row
 
 from musttry.load import Answer, Claim
+from musttry.replay import Reading, earlier_decisions
 
 CONFIG = Path(__file__).with_name("config.toml")
 
@@ -44,9 +45,16 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
         (answer.raw_note_id, answer.extractor_version),
     ).fetchone()
     prices = _price_range()
+    decisions = earlier_decisions(
+        conn, extraction_id, [Reading.of(claim) for claim in answer.items]
+    )
     states: Counter[str] = Counter()
     for item_number, claim in enumerate(answer.items, start=1):
-        checks = check_claim(claim, note_text, people, prices)
+        decision = decisions[item_number - 1]
+        checks = [
+            *check_claim(claim, note_text, people, prices),
+            _check_not_decided_before(claim, decision.reading if decision else None),
+        ]
         state, reject_reason = _decide(claim, checks)
         inserted = conn.execute(
             """
@@ -141,6 +149,19 @@ def check_claim(claim: Claim, note_text: str, people: list[str], prices: range) 
     ]
 
 
+def _check_not_decided_before(claim: Claim, decided: Reading | None) -> Check:
+    """An identical claim doesn't come back to the owner. A different reading does."""
+    differs = decided.differences(Reading.of(claim)) if decided else []
+    observed = f"differs in {', '.join(differs)}" if differs else "same as the decision"
+    return Check(
+        "not_decided_before",
+        _outcome(bool(differs)) if decided else "skipped",
+        observed if decided else None,
+        "a new claim, or a different reading",
+        "already_decided",
+    )
+
+
 def _outcome(passed: bool) -> Literal["passed", "failed"]:
     return "passed" if passed else "failed"
 
@@ -161,6 +182,7 @@ def _price_range() -> range:
 
 @dataclass(frozen=True)
 class Waiting:
+    candidate_id: UUID
     state: str
     place: str
     area: str | None
@@ -172,7 +194,7 @@ def waiting_candidates(conn: psycopg.Connection) -> list[Waiting]:
     with conn.cursor(row_factory=class_row(Waiting)) as cursor:
         return cursor.execute(
             """
-            select state, place, area, unsure_reason
+            select candidate_id, state, place, area, unsure_reason
             from musttry.candidates
             where state in ('pending', 'needs_dish')
             order by created_at, extraction_id, item_number
@@ -194,7 +216,15 @@ def rejected_counts(conn: psycopg.Connection) -> list[Rejected]:
             """
             select count(*), reason, description
             from musttry.candidates join musttry.reject_reasons on reason = reject_reason
+            where state = 'rejected'
             group by reason, description
             order by count(*) desc, reason
             """
         ).fetchall()
+
+
+def superseded_count(conn: psycopg.Connection) -> int:
+    [count] = conn.execute(
+        "select count(*) from musttry.candidates where state = 'superseded'"
+    ).fetchone()
+    return count

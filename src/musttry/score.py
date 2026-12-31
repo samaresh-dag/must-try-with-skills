@@ -7,8 +7,6 @@ database. Only the score is saved, and `load` accepts a version once its score p
 import hashlib
 import json
 import math
-import re
-import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +29,7 @@ from musttry.load import (
     read_answer,
     refuse_repeats,
 )
+from musttry.names import plain
 
 RUNS = 3
 SMALLEST_TEST_SET = 21  # labelled mentions (D41); a pass on fewer would mean little
@@ -59,7 +58,7 @@ class Mention(Strict):
     def _agrees_with_itself(self) -> Self:
         if self.strength is not None and self.stance != "vouch":
             raise ValueError("only a vouch has a strength")
-        spellings = [name for dish in self.dishes for name in {_plain(s) for s in dish}]
+        spellings = [name for dish in self.dishes for name in {plain(s) for s in dish}]
         if len(set(spellings)) < len(spellings):
             raise ValueError("a spelling belongs to one dish, or the order would change the score")
         return self
@@ -372,7 +371,7 @@ def _pair_up(claims: list[Claim], mentions: list[Mention]) -> list[tuple[Claim, 
                 if (
                     claim.person == mention.person
                     and _same_name(claim.place, mention.place)
-                    and (not area_must_agree or _plain(claim.area) == _plain(mention.area))
+                    and (not area_must_agree or plain(claim.area) == plain(mention.area))
                 ):
                     paired[position] = mention
                     unused = [other for other in unused if other is not mention]
@@ -383,20 +382,7 @@ def _pair_up(claims: list[Claim], mentions: list[Mention]) -> list[tuple[Claim, 
 def _same_name(name: str | None, accepted: Iterable[str] | None) -> bool:
     if name is None or accepted is None:
         return name is accepted
-    return _plain(name) in {_plain(spelling) for spelling in accepted}
-
-
-def _plain(text: str | None) -> str | None:
-    """Ignore capitals, accents, spacing, punctuation and other symbols. Spelling still counts."""
-    if text is None:
-        return None
-    text = unicodedata.normalize("NFKD", text).casefold()
-    text = re.sub("[\u0300-\u036f]", "", text)  # accents, so "Café" is also "Cafe"
-    text = unicodedata.normalize("NFC", text)
-    # Letters, their marks (Kannada vowels are marks) and digits stay.
-    kept = "".join(c for c in text if unicodedata.category(c)[0] in "LMN")
-    # A name made only of symbols would be left empty, and match any other such name.
-    return kept or text
+    return plain(name) in {plain(spelling) for spelling in accepted}
 
 
 def _hash(value: object) -> str:

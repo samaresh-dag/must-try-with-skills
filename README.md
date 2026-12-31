@@ -34,6 +34,20 @@ uv run --env-file .env musttry load answers/<note ID>.json
 
 `load` checks each claim and turns it into one Candidate: `pending`, `needs_dish`, or `rejected` with a reason. `musttry status` lists the ones waiting and counts the reject reasons. The price limits are in [src/musttry/config.toml](src/musttry/config.toml).
 
+**Turn a Candidate away** with the ID that `status` shows and a reason. It shows you the claim and asks first, because it can't be undone:
+
+```sh
+uv run --env-file .env musttry reject 1a2b3c4d not_must_try
+```
+
+| Reason | Meaning |
+|---|---|
+| `not_must_try` | You don't find it worth a Spot |
+| `misread` | Claude misread the note |
+| `closed_down` | The place has closed |
+
+**Re-read an old note with a better version** by running `/extract-vouches` on it again and loading the new answer. Candidates you haven't decided are superseded and kept. Your decisions stay, and `load` and `status` list where the new reading differs from them.
+
 **Before a new extractor version can be used,** it has to pass on notes labelled by hand. `load` refuses it until then. Keep the test set outside this repo, so Claude can't see the answers:
 
 ```sh

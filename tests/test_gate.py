@@ -198,7 +198,7 @@ def test_every_check_is_saved_even_when_the_first_one_fails(musttry, thread_answ
     assert query(CANDIDATES) == [(1, "rejected", "no_place_name")]
     assert query("select outcome, count(*) from musttry.check_results group by 1 order by 1") == [
         ("failed", 5),
-        ("skipped", 1),  # only a Vouch has praise to weigh
+        ("skipped", 2),  # only a Vouch has praise to weigh, and nothing was decided before
     ]
 
 
@@ -232,6 +232,8 @@ def test_every_claim_ends_as_exactly_one_candidate(musttry, answer_file, query):
                 "pending": 2,
                 "needs_dish": 1,
                 "rejected": 2,
+                "superseded": 0,
+                "differences": 0,
             },
         )
     ]

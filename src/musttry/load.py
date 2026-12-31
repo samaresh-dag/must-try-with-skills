@@ -113,8 +113,9 @@ def save_answer(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> bool:
     try:
         inserted = conn.execute(
             """
-            insert into musttry.extractions (raw_note_id, extractor_version, answer, run_id)
-            values (%s, %s, %s, %s)
+            insert into musttry.extractions
+                (raw_note_id, extractor_version, answer, run_id, loaded_at)
+            values (%s, %s, %s, %s, clock_timestamp())
             on conflict on constraint one_answer_per_version do nothing
             returning extraction_id
             """,

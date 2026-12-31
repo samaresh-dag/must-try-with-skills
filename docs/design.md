@@ -115,7 +115,16 @@ skill-v2 re-reads the same raw notes
   3 approved   → untouched; differences are listed for the owner
 ```
 
-A decision the owner made is never overwritten by the pipeline.
+A decision the owner made is never overwritten by the pipeline. The database refuses it too (D93).
+
+When the newer version finds a claim the owner already decided (D91):
+
+| The new reading is | The new Candidate |
+|---|---|
+| The same | Rejected as `already_decided`, so the owner isn't asked twice |
+| Different, such as another dish | Waits for the owner, with the difference listed |
+
+"Undecided" includes what the gate rejected (D89). The newest answer is the one loaded last (D90).
 
 ### Unknown stays unknown
 
@@ -169,9 +178,10 @@ real note ───────► answer file ───────────
 | Price is within the configured range, ₹5 to ₹10,000, when given (D82) | `price_out_of_range` |
 | Stance is a Vouch, or Criticism of a live Spot | `not_a_vouch`; an unsure claim skips this check and waits for the owner (D40) |
 | A Vouch has strong praise | `praise_too_weak`; an unsure claim skips this check too (D84, D86) |
+| The owner hasn't decided the same claim before | `already_decided` (D91) |
 | A Vouch has at least one dish | Not rejected: waits as `needs_dish` (D22, D81) |
 
-The 6 checks that have a reject reason all run, and each is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
+The 7 checks that have a reject reason all run, and each is saved as `passed`, `failed` or `skipped`, with what it saw and its limit. The first failure in this order is the reject reason (D80).
 
 At Approval, the pin must also be inside the Bengaluru region.
 
@@ -204,7 +214,7 @@ erDiagram
 | `pipeline_runs` | 1 | One row per command run | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
-| `candidates` | 3 | One row per claim: waiting, or rejected (D78) | A row has a reject reason exactly when it is rejected |
+| `candidates` | 3 | One row per claim: waiting, rejected or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Results are never updated or deleted (D83). Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | Saved Nominatim answers | The same question is never sent twice |
 | `spots`, `spot_dishes`, `vouches` | 4 | The live data | Written only by the approval functions |
@@ -236,7 +246,7 @@ Only these database functions. The command line and the later web page both call
 |---|---|
 | `approve_new` | Creates a Spot with a pin, at least one dish and its first Vouch |
 | `approve_match` | Adds a Vouch to an existing Spot |
-| `reject` (built in module 3, D42) | Closes a Candidate, with a reason |
+| `reject_candidate` (built in module 3, D42) | Closes a waiting Candidate for good, with one of the owner's reasons (D93) |
 | `set_labels` | Accepts or alters Labels |
 | `flag_recheck` | Records Criticism privately |
 | `close_spot` | Takes a Spot off the map and keeps its history |
@@ -316,7 +326,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 - Every command that does work writes a `pipeline_runs` row: start, end, status, counts and code version. `status` only looks, so it isn't logged (D44).
 - Every check writes its observed value and its limit.
-- `musttry status` shows recent runs, waiting Candidates and reject reasons.
+- `musttry status` shows recent runs, waiting Candidates, reject reasons, and where the newest reading differs from a decision.
 - **Stage 2** adds an outside alert for jobs that fail **or never start**, a keep-alive, and encrypted backups with a restore test.
 
 ## 12. Risks
