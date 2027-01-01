@@ -13,11 +13,16 @@ from musttry.decide import (
     SHORT_ID,
     Found,
     Pin,
+    SimilarSpot,
+    approve_match,
     approve_new,
     check_reason,
+    choose_spot,
     find_candidate,
     parse_pin,
     reject,
+    similar_spots,
+    vouch_result,
 )
 from musttry.errors import MusttryError, safe_message
 from musttry.gate import make_candidates, rejected_counts, superseded_count, waiting_candidates
@@ -101,7 +106,9 @@ def _parse_args() -> argparse.Namespace:
     )
     score.set_defaults(run=_score)
 
-    review = commands.add_parser("review", help="approve a waiting Candidate as a new Spot")
+    review = commands.add_parser(
+        "review", help="approve a waiting Candidate, or match it to a Spot"
+    )
     review.add_argument("candidate", metavar="ID", help="its ID, as shown by `musttry status`")
     review.add_argument(
         "--pin",
@@ -312,6 +319,7 @@ def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         pin = None if args.pin is None else parse_pin(args.pin)
         added = [" ".join(dish.split()) for dish in args.dish]
         candidate = find_candidate(conn, args.candidate)
+        spot = None
         if candidate.waiting:  # otherwise there is nothing to confirm, only to explain
             _show_candidate(candidate)
             if added:
@@ -319,13 +327,58 @@ def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
             if pin is None:
                 pin = _choose_pin(suggestions)
             print(f"Check the pin: {pin.map_link}")
-            _ask("Put it live as a new Spot? This can't be undone. [y/N] ")
-        approved = approve_new(conn, run_id, candidate.candidate_id, pin, added)
-        counts.update(approved=int(approved), duplicate=int(not approved))
-    if approved:
-        print("Approved: 1 new Spot is live, with its first Vouch.")
-    else:
+            spot = _choose_spot(similar_spots(conn, candidate.place, pin))
+            if spot is None:
+                _ask("Put it live as a new Spot? This can't be undone. [y/N] ")
+            else:
+                _confirm_match(candidate, spot)
+        if spot is None:
+            approved = approve_new(conn, run_id, candidate.candidate_id, pin, added)
+            vouched = approved
+        else:
+            approved = approve_match(conn, run_id, candidate.candidate_id, spot.spot_id, added)
+            is_a_vouch, vouchers = vouch_result(conn, candidate.candidate_id, spot.spot_id)
+            vouched = approved and is_a_vouch
+        counts.update(
+            approved=int(approved),
+            duplicate=int(not approved),
+            spots=int(approved and spot is None),
+            vouches=int(vouched),
+        )
+    if not approved:
         print("You already approved this Candidate. Nothing changed, including its pin and dishes.")
+    elif spot is None:
+        print("Approved: 1 new Spot is live, with its first Vouch.")
+    elif vouched:
+        print(f"Approved: 1 Vouch added. The Spot now has {_count(vouchers, 'Voucher')}.")
+    else:
+        print(
+            "Approved, but no Vouch added: this person already vouched for the Spot in this source."
+            f" It still has {_count(vouchers, 'Voucher')}."
+        )
+
+
+def _choose_spot(similar: list[SimilarSpot]) -> SimilarSpot | None:
+    """Ask only when something looks alike. None means a new Spot."""
+    if not similar:
+        return None
+    print("Is it one of these live Spots?")
+    for number, spot in enumerate(similar, start=1):
+        kind = f" ({spot.price_kind})" if spot.price_kind else ""
+        print(f"  {number}. {_one_line(_where(spot.name, spot.area))}, {spot.metres:.0f} m away")
+        print(f"     Dishes: {_one_line(', '.join(spot.dishes))}")
+        print(f"     Price: {_value(spot.price_inr)}{kind}; {_count(spot.vouchers, 'Voucher')}")
+        print(f"     {spot.pin.map_link}")
+    return choose_spot(_answer("Type its number, or `new` if it's another place: "), similar)
+
+
+def _confirm_match(candidate: Found, spot: SimilarSpot) -> None:
+    print("The Spot keeps its own name, area and pin, and gains any dish it doesn't have yet.")
+    if spot.price_inr is None and candidate.price_inr is not None:
+        print("Its price was unknown, so it takes this one.")
+    elif candidate.price_inr is not None:
+        print("It keeps its own price too.")
+    _ask(f"Add this to {_one_line(spot.name)}? This can't be undone. [y/N] ")
 
 
 def _suggest(conn: psycopg.Connection, typed_id: str) -> list[Suggestion]:

@@ -248,7 +248,7 @@ def test_an_edited_note_does_not_make_a_second_spot(musttry, live_spot, note, qu
     [(candidate_id,)] = query(
         "select candidate_id::text from musttry.candidates where state = 'pending'"
     )
-    result = musttry("review", candidate_id, "--pin", PIN)
+    result = musttry("review", candidate_id, "--pin", PIN, answer="new\ny\n")
 
     assert result.returncode == 1
     assert "already backs a Spot" in result.stderr

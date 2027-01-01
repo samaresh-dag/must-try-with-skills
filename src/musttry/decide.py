@@ -10,6 +10,7 @@ import psycopg
 from psycopg.rows import class_row
 
 from musttry.errors import MusttryError
+from musttry.settings import settings
 
 SHORT_ID = 8  # characters of a Candidate's ID that `status` shows
 PIN_FORMAT = "the pin must be latitude,longitude, such as 12.9661,77.7169"
@@ -114,6 +115,71 @@ def approve_new(
         added_dishes,
         run_id,
     )
+
+
+@dataclass(frozen=True)
+class SimilarSpot:
+    spot_id: UUID
+    name: str
+    area: str | None
+    latitude: float
+    longitude: float
+    metres: float
+    dishes: list[str]
+    price_inr: int | None
+    price_kind: str | None
+    vouchers: int
+
+    @property
+    def pin(self) -> Pin:
+        return Pin(self.latitude, self.longitude)
+
+
+def similar_spots(conn: psycopg.Connection, place: str, pin: Pin) -> list[SimilarSpot]:
+    """Live Spots that may be this place, the most similar name first. The owner decides."""
+    limits = settings("match")
+    with conn.cursor(row_factory=class_row(SimilarSpot)) as cursor:
+        return cursor.execute(
+            "select * from musttry.similar_spots(%s, %s, %s, %s, %s)",
+            (place, pin.latitude, pin.longitude, limits["least_name_score"], limits["most_metres"]),
+        ).fetchall()
+
+
+def choose_spot(typed: str, similar: list[SimilarSpot]) -> SimilarSpot | None:
+    """The owner types a Spot's number, or `new`, which gives None. Nothing is assumed."""
+    if typed.lower() == "new":
+        return None
+    by_number = {str(number): spot for number, spot in enumerate(similar, start=1)}
+    if typed not in by_number:
+        raise MusttryError("that isn't one of the numbers, or `new`, so nothing was saved")
+    return by_number[typed]
+
+
+def approve_match(
+    conn: psycopg.Connection,
+    run_id: UUID,
+    candidate_id: UUID,
+    spot_id: UUID,
+    added_dishes: list[str],
+) -> bool:
+    """Add a waiting Candidate to a live Spot. Returns False if it already backs that Spot."""
+    return _decide(
+        conn,
+        "select musttry.approve_match(%s, %s, %s, %s)",
+        candidate_id,
+        spot_id,
+        added_dishes,
+        run_id,
+    )
+
+
+def vouch_result(conn: psycopg.Connection, candidate_id: UUID, spot_id: UUID) -> tuple[bool, int]:
+    """Whether the Candidate became a Vouch of its own, and how many Vouchers the Spot has."""
+    return conn.execute(
+        "select coalesce(bool_or(candidate_id = %s), false), count(distinct voucher_id)"
+        " from musttry.vouches where spot_id = %s",
+        (candidate_id, spot_id),
+    ).fetchone()
 
 
 def _decide(conn: psycopg.Connection, call: LiteralString, *values: object) -> bool:

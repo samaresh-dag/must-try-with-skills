@@ -86,7 +86,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 
 **3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
-**4. Approve.** `musttry review` shows the claim, its source and suggested pins as map links. The owner picks one or types another. Similar Spots nearby (#12) come next. The owner approves the first as a **new Spot** and the second as a **match** to it.
+**4. Approve.** `musttry review` shows the claim, its source and suggested pins as map links. The owner picks one or types another. If a live Spot nearby has a similar name, it is shown too. The owner approves the first as a **new Spot** and the second as a **match** to it.
 
 **5. Show.** The card reads: *Asha Tiffins · Pudi dosa · Best value · 2 vouchers · last vouched 3 weeks ago*.
 
@@ -100,7 +100,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 | Extraction | raw note + extractor version | Two answers for one version; a different second one is refused (D65) |
 | Score | extractor version + test set + answers, compared with the newest score | Trying again until it passes: a note keeps its first answers (D70) |
 | Candidate | extraction + item number | Duplicates when a file is reloaded |
-| Vouch | Spot + source + Voucher | An edited comment counting twice |
+| Vouch | Spot + source + Voucher | An edited comment counting twice, or a second claim by the same person (D109) |
 | Spot | A Candidate becomes one Spot, once. The same person, source and place can't start a second one (D99) | Approving twice, or approving a claim that was read again |
 
 - **Source ID** is the cleaned-up link. A private message has no link, so its content hash is used.
@@ -262,7 +262,7 @@ Only these database functions, which also decide Candidates. The command line an
 | Function | Does |
 |---|---|
 | `approve_new` | Creates a Spot with a pin, at least one dish and its first Vouch |
-| `approve_match` | Adds a Vouch to an existing Spot |
+| `approve_match` | Adds a Vouch and its new dishes to an existing Spot (D109, D110) |
 | `reject_candidate` (built in module 3, D42) | Closes a waiting Candidate for good, with one of the owner's reasons (D93) |
 | `set_labels` | Accepts or alters Labels |
 | `flag_recheck` | Records Criticism privately |
@@ -297,7 +297,20 @@ review (no --pin) ──► asked before? ──yes──► saved answer ──
 
 **The owner always chooses the final pin.** In the old S3 spike, typed area names failed for 6 of 25 places, so no source is trusted alone.
 
-**Matching (D23).** A Candidate is proposed as an existing Spot when names are similar *and* the two are close. The starting name score is 0.5, from the old S3 spike. It lives in config, and the owner confirms every match.
+**Matching (D23).** A Candidate is proposed as an existing Spot when names are similar *and* the two are close. Both limits live in config: a name score of at least 0.5 (D106) and at most 200 m (D107). The owner confirms every match.
+
+```
+pin chosen ──► similar name within 200 m? ──no──► "new Spot?" ──► y ──► approve_new
+                        │ yes
+                        └──► owner types its number ──► y ──► approve_match
+                                   or `new` ──► y ──► approve_new
+```
+
+| Example (invented) | Name score | Distance | Suggested? |
+|---|---|---|---|
+| Asha Tiffins → Asha Tiffin Room | 0.83 | 44 m | Yes |
+| Asha Tiffins → Asha Tiffins, Kadugodi | 1.00 | about 6 km | No: another branch |
+| Asha Tiffins → Malli Mane | 0.00 | 0 m | No: the shop next door |
 
 **Never use** coordinates copied from Google Maps or Google's geocoder.
 
@@ -379,7 +392,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | No backups until stage 2, and notes can't be re-fetched | A manual database dump after each collecting session in stage 1 |
 | Supabase pauses during a quiet week in stage 1 | The owner resumes it from the dashboard; stage 2 fixes it |
 | The old region box may cut off eastern Kadugodi | Checked on 2026-12-31: it cleared Kadugodi by about 450 m but cut the city's edge, so the box now ends at 77.79 (D95) |
-| Until #12, two people praising one place could become two Spots | Approve only the first, and leave the second waiting |
+| A pin more than 200 m off, or a very different spelling, hides a match, so one place could become two Spots | The owner checks the pin on a map first. Two Spots can't be merged in v1 |
 | Nominatim is down, finds nothing, or blocks us | The owner types the pin; another server is one setting away |
 | The rate limit is kept per database, so a search on the laptop's and one on the hosted database could overlap | One owner runs one command at a time |
 | OpenFreeMap goes down or closes | The nearest list still works; change the tile address in config |

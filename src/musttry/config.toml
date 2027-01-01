@@ -14,3 +14,9 @@ user_agent = "MustTry/0.1 (+https://github.com/samaresh-dag/must-try-with-skills
 region = "bengaluru" # a row in musttry.regions
 suggestions = 5
 timeout_seconds = 10
+
+# When `review` suggests that a Candidate is a Spot that is already live. Both must hold, and the
+# owner still confirms it.
+[match]
+least_name_score = 0.5 # from 0 to 1, measured on invented names (D106)
+most_metres = 200 # between the two pins; a judgement, not measured
