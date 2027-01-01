@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import uuid
+from contextlib import suppress
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,7 +17,7 @@ import psycopg
 import pytest
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from samples import LINK, TEXT, VERSION, write_answer
+from samples import LINK, TEXT, VERSION, claim, write_answer
 
 REPO = Path(__file__).parent.parent
 MIGRATIONS = sorted((REPO / "supabase" / "migrations").glob("*.sql"))
@@ -102,6 +103,7 @@ class SavedReplies:
 
     def __init__(self):
         self.requests = []
+        self.never_ends = False
         self.reply([])
         replies = self
 
@@ -118,7 +120,13 @@ class SavedReplies:
                 )
                 self.send_response(replies.status)
                 self.end_headers()
-                self.wfile.write(replies.body)
+                if not replies.never_ends:
+                    self.wfile.write(replies.body)
+                    return
+                with suppress(OSError):  # until the caller hangs up
+                    while True:
+                        self.wfile.write(b" ")
+                        time.sleep(0.5)
 
             def log_message(self, *args):
                 pass
@@ -252,3 +260,15 @@ def answer_file(tmp_path, note_id):
     """Write an answer for the saved note, with any part changed."""
 
     return partial(write_answer, tmp_path, note_id)
+
+
+@pytest.fixture
+def candidate(musttry, answer_file, query):
+    """Load one claim, and return its Candidate's ID."""
+
+    def load(**changes):
+        musttry("load", answer_file(items=[claim(**changes)]))
+        [(candidate_id,)] = query("select candidate_id::text from musttry.candidates")
+        return candidate_id
+
+    return load

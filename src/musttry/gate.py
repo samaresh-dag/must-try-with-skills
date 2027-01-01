@@ -1,9 +1,7 @@
 """The quality gate: turn every claim in a saved answer into exactly one Candidate."""
 
-import tomllib
 from collections import Counter
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
@@ -12,8 +10,7 @@ from psycopg.rows import class_row
 
 from musttry.load import Answer, Claim
 from musttry.replay import Reading, earlier_decisions
-
-CONFIG = Path(__file__).with_name("config.toml")
+from musttry.settings import settings
 
 
 @dataclass(frozen=True)
@@ -179,7 +176,7 @@ def _decide(claim: Claim, checks: list[Check]) -> tuple[str, str | None]:
 
 
 def _price_range() -> range:
-    limits = tomllib.loads(CONFIG.read_text())["price_inr"]
+    limits = settings("price_inr")
     return range(limits["min"], limits["max"] + 1)
 
 

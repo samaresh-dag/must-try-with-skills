@@ -1,4 +1,4 @@
-"""The run log: one row per command run, including the ones that fail."""
+"""The run log: one row per run, including the ones that fail. A `review` that searches has two."""
 
 import subprocess
 import uuid

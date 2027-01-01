@@ -4,9 +4,10 @@ The public server's rules are in docs/design.md, section 7. Two of them live her
 sent only once, and requests are at least a second apart.
 """
 
+import json
 import os
 import time
-import tomllib
+import unicodedata
 from typing import Annotated
 from uuid import UUID
 
@@ -17,10 +18,13 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from musttry.decide import Pin, parse_pin
 from musttry.errors import MusttryError
-from musttry.gate import CONFIG
+from musttry.people import STAND_IN
+from musttry.settings import settings
 
 CREDIT = "Suggestions © OpenStreetMap contributors, https://www.openstreetmap.org/copyright"
 SECONDS_BETWEEN_REQUESTS = 1  # Nominatim's rule, so it isn't a setting
+LONGEST_QUESTION = 200  # characters; a longer one isn't just a name
+LARGEST_REPLY = 1_000_000  # bytes; 5 suggestions take about 3,000
 ONE_AT_A_TIME = 7_011  # the lock's number; any fixed one will do
 UNREADABLE = "the place search gave a reply that can't be read"
 
@@ -44,9 +48,9 @@ def suggest_pins(
     conn: psycopg.Connection, run_id: UUID, place: str, area: str | None
 ) -> tuple[list[Suggestion], bool]:
     """Find pins for a place. Also says whether a request was sent, or the answer was saved."""
-    settings = tomllib.loads(CONFIG.read_text(encoding="utf-8"))["nominatim"]
-    service = (os.environ.get("MUSTTRY_NOMINATIM_URL") or settings["url"]).rstrip("/")
-    question = _question(conn, settings, place, area)
+    config = settings("nominatim")
+    service = (os.environ.get("MUSTTRY_NOMINATIM_URL") or config["url"]).rstrip("/")
+    question = _question(conn, config, place, area)
     # Searches take turns until the commit, so two terminals can't ask at once.
     conn.execute("select pg_advisory_xact_lock(%s)", (ONE_AT_A_TIME,))
     saved = conn.execute(
@@ -55,7 +59,7 @@ def suggest_pins(
     ).fetchone()
     if saved:
         return SUGGESTIONS.validate_python(saved[0]), False
-    answer, suggestions = _ask_nominatim(service, settings, question)
+    answer, suggestions = _ask_nominatim(service, config, question)
     try:
         conn.execute(
             "insert into musttry.place_lookups (service, question, answer, run_id)"
@@ -67,10 +71,16 @@ def suggest_pins(
     return suggestions, True
 
 
-def _question(conn: psycopg.Connection, settings: dict, place: str, area: str | None) -> Question:
+def _question(conn: psycopg.Connection, config: dict, place: str, area: str | None) -> Question:
     """Only the place, its area and the city. A quote or a person must never be sent."""
-    region = settings["region"]
-    [box] = conn.execute(
+    region = config["region"]
+    words = [_tidy(part) for part in (place, area, region.replace("_", " ")) if part]
+    asked = ", ".join(words)
+    if STAND_IN.search(asked):
+        raise MusttryError("the place holds a person's stand-in, so it wasn't searched for")
+    if len(asked) > LONGEST_QUESTION:
+        raise MusttryError("the place is too long to be just a name, so it wasn't searched for")
+    box = conn.execute(
         """
         select concat_ws(',', extensions.st_xmin(bounds), extensions.st_ymin(bounds),
             extensions.st_xmax(bounds), extensions.st_ymax(bounds))
@@ -78,42 +88,58 @@ def _question(conn: psycopg.Connection, settings: dict, place: str, area: str | 
         """,
         (region,),
     ).fetchone()
-    words = [place, area, region.replace("_", " ")]
+    if box is None:
+        raise MusttryError("the region in config.toml isn't in the database")
     return {
-        "q": ", ".join(" ".join(part.split()).lower() for part in words if part),
-        "viewbox": box,
+        "q": asked,
+        "viewbox": box[0],
         "bounded": 1,  # nothing outside the box
-        "limit": settings["suggestions"],
+        "limit": config["suggestions"],
         "accept-language": "en",
         "format": "jsonv2",
     }
 
 
-def _ask_nominatim(
-    service: str, settings: dict, question: Question
-) -> tuple[list, list[Suggestion]]:
+def _tidy(name: str) -> str:
+    """Names that look the same are one question, whatever their capitals or hidden characters."""
+    joiners = "\u200c\u200d"  # Kannada and Hindi spelling needs them
+    shown = (c for c in name if unicodedata.category(c) != "Cf" or c in joiners)
+    return " ".join(unicodedata.normalize("NFC", "".join(shown)).lower().split())
+
+
+def _ask_nominatim(service: str, config: dict, question: Question) -> tuple[list, list[Suggestion]]:
     # Waiting before each request, and not after, holds even if the last run was killed.
     time.sleep(SECONDS_BETWEEN_REQUESTS)
     try:
-        reply = httpx.get(
-            f"{service}/search",
-            params=question,
-            headers={"User-Agent": settings["user_agent"]},
-            timeout=settings["timeout_seconds"],
-        )
-    except httpx.HTTPError, httpx.InvalidURL:
+        body = _fetch(f"{service}/search", config, question)
+    except httpx.HTTPError, httpx.InvalidURL, UnicodeError:
         raise MusttryError("the place search can't be reached") from None
-    if reply.status_code != httpx.codes.OK:
-        raise MusttryError(f"the place search refused, with HTTP status {reply.status_code}")
     try:
-        answer = reply.json()
+        answer = json.loads(body)
         return answer, SUGGESTIONS.validate_python(answer)
-    except ValueError:  # not JSON, or not in the documented shape
+    except ValueError, RecursionError:  # not JSON, or not in the documented shape
         raise MusttryError(UNREADABLE) from None
+
+
+def _fetch(url: str, config: dict, question: Question) -> bytes:
+    seconds = config["timeout_seconds"]
+    give_up_at = time.monotonic() + seconds
+    headers = {"User-Agent": config["user_agent"]}
+    body = b""
+    with httpx.stream("GET", url, params=question, headers=headers, timeout=seconds) as reply:
+        if reply.status_code != httpx.codes.OK:
+            raise MusttryError(f"the place search refused, with HTTP status {reply.status_code}")
+        for part in reply.iter_bytes():
+            body += part
+            if len(body) > LARGEST_REPLY:
+                raise MusttryError(UNREADABLE)
+            # httpx only limits each wait for data, so a trickle could go on for ever.
+            if time.monotonic() > give_up_at:
+                raise MusttryError("the place search took too long")
+    return body
 
 
 def choose_pin(typed: str, suggestions: list[Suggestion]) -> Pin:
     """The owner types a suggestion's number, or a pin of their own."""
-    if typed.isdecimal() and 1 <= int(typed) <= len(suggestions):
-        return suggestions[int(typed) - 1].pin
-    return parse_pin(typed)
+    by_number = {str(number): s.pin for number, s in enumerate(suggestions, start=1)}
+    return by_number.get(typed) or parse_pin(typed)

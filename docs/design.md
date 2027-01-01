@@ -216,7 +216,7 @@ erDiagram
 | `raw_notes` | 1 | Cleaned text, source, dates | Never updated or deleted |
 | `vouchers` | 1 | Scrambled ID per person per site (D52), plus one unnamed Voucher per source | No names |
 | `note_people` | 1 | `PERSON_1` → Voucher, per note | Never sent to Claude |
-| `pipeline_runs` | 1 | One row per command run | Failed runs too |
+| `pipeline_runs` | 1 | One row per command run; a `review` that searches for a pin adds a `locate` run (D101) | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
 | `candidates` | 3 | One row per claim: waiting, approved, rejected or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
@@ -290,7 +290,7 @@ review (no --pin) ──► asked before? ──yes──► saved answer ──
 | At most 1 request a second, from one machine | A database lock, and a 1-second wait before each request (D102) |
 | Results are cached; the same query isn't repeated | `place_lookups` (D101) |
 | A User-Agent that names the app | `MustTry/0.1` with the repo link, in `config.toml` (D103) |
-| No personal data | Only the place, its area and the city are sent, never the quote or the person |
+| No personal data | Only the place, its area and the city are sent, never the quote or the person. A place holding a stand-in, or too long to be a name, isn't sent (D105) |
 | Able to switch service without a software update | `MUSTTRY_NOMINATIM_URL` |
 | Credit OpenStreetMap, under the ODbL | Shown with the suggestions; the app's map shows it too |
 | No bulk, grid or autocomplete searches | One search per Candidate, only when the owner runs `review` |

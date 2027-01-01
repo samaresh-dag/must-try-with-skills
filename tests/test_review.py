@@ -1,21 +1,9 @@
 """`musttry review`: the owner approves a Candidate as a new Spot. All notes are invented."""
 
 import pytest
-from samples import LINK, claim
+from samples import LINK
 
 PIN = "12.9661,77.7169"
-
-
-@pytest.fixture
-def candidate(musttry, answer_file, query):
-    """Load one claim, and return its Candidate's ID."""
-
-    def load(**changes):
-        musttry("load", answer_file(items=[claim(**changes)]))
-        [(candidate_id,)] = query("select candidate_id::text from musttry.candidates")
-        return candidate_id
-
-    return load
 
 
 def test_an_approved_candidate_goes_live_with_its_dish_and_first_vouch(musttry, candidate, query):
