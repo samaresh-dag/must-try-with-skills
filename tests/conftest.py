@@ -17,7 +17,7 @@ import psycopg
 import pytest
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from samples import LINK, TEXT, VERSION, claim, write_answer
+from samples import LINK, PIN, TEXT, VERSION, claim, write_answer
 
 REPO = Path(__file__).parent.parent
 MIGRATIONS = sorted((REPO / "supabase" / "migrations").glob("*.sql"))
@@ -272,3 +272,45 @@ def candidate(musttry, answer_file, query):
         return candidate_id
 
     return load
+
+
+@pytest.fixture
+def claims(musttry, note, query, passed_version, tmp_path):
+    """Save a note with these claims, and return their Candidates' IDs in order."""
+    passed_version(VERSION)
+
+    def save(*items, source=LINK, people=()):
+        quotes = [f"{item['person'] or 'someone'}: {item['evidence']}" for item in items]
+        names = {f"PERSON_{n}": name for n, name in enumerate(people, start=1)}
+        text = f"Notes from {source}\n" + "\n".join(quotes)
+        for stand_in, name in names.items():
+            text = text.replace(stand_in, name)
+        listed = ["--people", ",".join(people)] if people else []
+        saved = musttry("ingest", note(text), "--source", source, *listed)
+        assert saved.returncode == 0, saved.stderr
+        [(note_id,)] = query(
+            "select raw_note_id::text from musttry.raw_notes order by ingested_at desc limit 1"
+        )
+        loaded = musttry("load", write_answer(tmp_path, note_id, items=list(items)))
+        assert loaded.returncode == 0, loaded.stderr
+        return [
+            candidate_id
+            for (candidate_id,) in query(
+                "select candidate_id::text from musttry.candidates"
+                " join musttry.extractions using (extraction_id)"
+                " where raw_note_id::text = %s order by item_number",
+                note_id,
+            )
+        ]
+
+    return save
+
+
+@pytest.fixture
+def review(musttry):
+    def run(candidate_id, pin=PIN, answer="y\n", *more):
+        result = musttry("review", candidate_id, "--pin", pin, *more, answer=answer)
+        assert result.returncode == 0, result.stderr
+        return result
+
+    return run

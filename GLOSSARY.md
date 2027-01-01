@@ -5,7 +5,7 @@ A hyper-local food finder that shows the must-try places near you and the dishes
 ## Language
 
 **Spot**:
-One physical place to eat that has been through **Approval**. Each branch of a chain is its own Spot, and every Spot has at least one **Must-try Dish**.
+One physical place to eat that has been through **Approval**. It is live until the owner closes it, and a closed Spot keeps its history. Each branch of a chain is its own Spot, and every Spot has at least one **Must-try Dish**.
 _Avoid_: Restaurant, eatery, brand, listing
 
 **Must-try Dish**:
@@ -53,5 +53,5 @@ The private list of places known to exist, used to locate and tell apart vouched
 _Avoid_: Reference data, directory, catalogue
 
 **Candidate**:
-One person's claim about one place, as read from a note, after the automatic checks. It waits for the owner's decision or is rejected with a reason. A newer reading of the same note supersedes it, unless the owner has already decided. If approved, it becomes a new **Spot** or adds a **Vouch** to an existing one.
+One person's claim about one place, as read from a note, after the automatic checks. It waits for the owner's decision or is rejected with a reason. A newer reading of the same note supersedes it, unless the owner has already decided. If approved, it becomes a new **Spot** or adds a **Vouch** to an existing one. **Criticism** of a live Spot is kept against that Spot instead.
 _Avoid_: Draft spot, submission, lead

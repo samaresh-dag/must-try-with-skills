@@ -19,6 +19,7 @@ from musttry.decide import (
     check_reason,
     choose_spot,
     find_candidate,
+    flag_recheck,
     parse_pin,
     reject,
     similar_spots,
@@ -47,6 +48,7 @@ from musttry.score import (
     save_score,
     score_runs,
 )
+from musttry.spots import Spot, change_labels, close_spot, find_spot, live_spots, set_labels
 
 FAILED = 1
 STOPPED = 130  # what shells report after Ctrl-C
@@ -128,6 +130,36 @@ def _parse_args() -> argparse.Namespace:
     rejection.add_argument("candidate", metavar="ID", help="its ID, as shown by `musttry status`")
     rejection.add_argument("reason", metavar="REASON", help="such as not_must_try; see the README")
     rejection.set_defaults(run=_reject)
+
+    recheck = commands.add_parser(
+        "recheck", help="keep Criticism privately, as a reason to re-check a live Spot"
+    )
+    recheck.add_argument("candidate", metavar="ID", help="its ID, as shown by `musttry status`")
+    recheck.set_defaults(run=_recheck)
+
+    spots = commands.add_parser("spots", help="show the live Spots")
+    spots.set_defaults(run=_spots)
+
+    label = commands.add_parser("label", help="set or remove a live Spot's Labels")
+    label.add_argument("spot", metavar="ID", help="its ID, as shown by `musttry spots`")
+    label.add_argument(
+        "labels",
+        nargs="*",
+        metavar="LABEL",
+        help="famous or hidden_gem, best_value or pricey; each replaces its opposite",
+    )
+    label.add_argument(
+        "--remove",
+        action="append",
+        default=[],
+        metavar="LABEL",
+        help="make it unknown again; repeat it for more",
+    )
+    label.set_defaults(run=_label)
+
+    close = commands.add_parser("close", help="take a live Spot off the map, for good")
+    close.add_argument("spot", metavar="ID", help="its ID, as shown by `musttry spots`")
+    close.set_defaults(run=_close)
 
     status = commands.add_parser("status", help="show recent runs and Candidates")
     status.set_defaults(run=_status)
@@ -291,7 +323,8 @@ def _show_differences(found: list[Difference]) -> None:
                 for field in difference.changed
             )
         reason = difference.decided.reject_reason
-        decision = f"rejected as {reason}" if reason else "approved"
+        kept = "kept as Criticism" if difference.decided.state == "flagged" else "approved"
+        decision = f"rejected as {reason}" if reason else kept
         line = f"{_where(old.place, old.area)}: {decision}; {what}"
         print(f"  {_short(difference.decided.candidate_id)}  {_one_line(line)}")
 
@@ -321,9 +354,15 @@ def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         candidate = find_candidate(conn, args.candidate)
         spot = None
         if candidate.waiting:  # otherwise there is nothing to confirm, only to explain
+            if candidate.clear_criticism:
+                raise MusttryError(
+                    "this is Criticism, so it can't go live; keep it with `musttry recheck`, or"
+                    " reject it"
+                )
             _show_candidate(candidate)
             if candidate.stance != "vouch":
                 print(f"Claude read this as {candidate.stance}. Approving it counts it as a Vouch.")
+                print("If it is Criticism of a live Spot, stop and use `musttry recheck` instead.")
             if added:
                 print(f"You add: {_one_line(', '.join(added))}")
             if pin is None:
@@ -364,14 +403,18 @@ def _choose_spot(similar: list[SimilarSpot]) -> SimilarSpot | None:
     """Ask only when something looks alike. None means a new Spot."""
     if not similar:
         return None
+    _show_similar(similar)
+    typed = _answer("Type its number, or `new` if it's another place: ")
+    return None if typed.lower() == "new" else choose_spot(typed, similar)
+
+
+def _show_similar(similar: list[SimilarSpot]) -> None:
     print("Is it one of these live Spots?")
     for number, spot in enumerate(similar, start=1):
-        kind = f" ({spot.price_kind})" if spot.price_kind else ""
-        print(f"  {number}. {_one_line(_where(spot.name, spot.area))}, {spot.metres:.0f} m away")
-        print(f"     Dishes: {_one_line(', '.join(spot.dishes))}")
-        print(f"     Price: {_value(spot.price_inr)}{kind}; {_count(spot.vouchers, 'Voucher')}")
+        away = "" if spot.metres is None else f", {spot.metres:.0f} m away"
+        print(f"  {number}. {_one_line(_where(spot.name, spot.area))}{away}")
+        _show_spot_details(spot)
         print(f"     {spot.pin.map_link}")
-    return choose_spot(_answer("Type its number, or `new` if it's another place: "), similar)
 
 
 def _confirm_match(candidate: Found, spot: SimilarSpot) -> None:
@@ -389,7 +432,7 @@ def _suggest(conn: psycopg.Connection, typed_id: str) -> list[Suggestion]:
         candidate = find_candidate(conn, typed_id)
     except MusttryError:  # the review looks again, says why and logs it
         return []
-    if not candidate.waiting:
+    if not candidate.waiting or candidate.clear_criticism:
         return []
     try:
         with logged_run(conn, "locate") as (run_id, counts):
@@ -427,6 +470,75 @@ def _reject(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         print("Rejected 1 Candidate.")
     else:
         print("You already rejected this Candidate for that reason. Nothing changed.")
+
+
+def _recheck(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "recheck") as (run_id, counts):
+        candidate = find_candidate(conn, args.candidate)
+        spot_id = candidate.spot_id
+        if candidate.waiting:  # otherwise there is nothing to confirm, only to explain
+            similar = similar_spots(conn, candidate.place)
+            if not similar:
+                raise MusttryError("no live Spot has a name like that; you can reject it instead")
+            _show_candidate(candidate)
+            _show_similar(similar)
+            spot = choose_spot(_answer("Type its number: "), similar)
+            spot_id = spot.spot_id
+            print("It stays private. The Spot stays live until you close it.")
+            _ask(f"Keep this as Criticism of {_one_line(spot.name)}? This can't be undone. [y/N] ")
+        flagged = flag_recheck(conn, run_id, candidate.candidate_id, spot_id)
+        counts.update(flagged=int(flagged), duplicate=int(not flagged))
+    if flagged:
+        print("Kept 1 Criticism. `musttry spots` shows it beside the Spot.")
+    else:
+        print("You already kept this Criticism. Nothing changed.")
+
+
+def _spots(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    """Only looks, so it isn't logged as a run (D44)."""
+    spots = live_spots(conn)
+    print(f"Live Spots: {len(spots)}")
+    for spot in spots:
+        print(f"  {_short(spot.spot_id)}  {_one_line(_where(spot.name, spot.area))}")
+        _show_spot_details(spot)
+
+
+def _show_spot_details(spot: Spot | SimilarSpot) -> None:
+    kind = f" ({spot.price_kind})" if spot.price_kind else ""
+    if isinstance(spot, Spot):
+        print(f"     Labels: {spot.labels}")
+    print(f"     Dishes: {_one_line(', '.join(spot.dishes))}")
+    print(f"     Price: {_value(spot.price_inr)}{kind}; {_count(spot.vouchers, 'Voucher')}")
+    if isinstance(spot, Spot):
+        for quote in spot.criticisms:
+            print(f'     Re-check: "{_one_line(quote)}"')
+
+
+def _label(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "label") as (run_id, counts):
+        if not args.labels and not args.remove:
+            raise MusttryError("name a Label to set, or one to --remove")
+        spot = find_spot(conn, args.spot)
+        labels = change_labels(spot.labels, args.labels, args.remove)
+        if labels != spot.labels:  # otherwise there is nothing to confirm
+            print(f"Spot: {_one_line(_where(spot.name, spot.area))}")
+            print(f"Labels: {spot.labels} -> {labels}")
+            _ask("Save it? [y/N] ")
+        changed = set_labels(conn, run_id, spot.spot_id, labels)
+        counts.update(labelled=int(changed), duplicate=int(not changed))
+    print("Saved the Labels." if changed else "The Labels are already so. Nothing changed.")
+
+
+def _close(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "close") as (run_id, counts):
+        spot = find_spot(conn, args.spot)
+        if spot.closed_at is None:  # otherwise there is nothing to confirm
+            print(f"Spot: {_one_line(_where(spot.name, spot.area))}")
+            _show_spot_details(spot)
+            _ask("Take it off the map? This can't be undone. [y/N] ")
+        closed = close_spot(conn, run_id, spot.spot_id)
+        counts.update(closed=int(closed), duplicate=int(not closed))
+    print("Closed 1 Spot. Its history stays." if closed else "Already closed. Nothing changed.")
 
 
 def _show_candidate(candidate: Found) -> None:
@@ -508,8 +620,9 @@ def _status(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     waiting = waiting_candidates(conn)
     print(f"\nWaiting Candidates: {len(waiting)}")
     for candidate in waiting:
+        criticism = " (criticism)" if candidate.stance == "criticism" else ""
         unsure = f" (unsure: {candidate.unsure_reason})" if candidate.unsure_reason else ""
-        line = _one_line(_where(candidate.place, candidate.area) + unsure)
+        line = _one_line(_where(candidate.place, candidate.area) + criticism + unsure)
         print(f"  {_short(candidate.candidate_id)}  {candidate.state:<10}  {line}")
     rejected = rejected_counts(conn)
     print(f"\nRejected: {sum(r.count for r in rejected)}")

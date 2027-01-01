@@ -93,7 +93,7 @@ def thread_answer(musttry, note, query, passed_version, tmp_path):
             "price_in_range",
             ("skipped", None, "5 to 10000"),
         ),
-        ({}, "is_a_vouch", ("passed", "vouch", "vouch")),
+        ({}, "is_a_vouch", ("passed", "vouch", "vouch, or criticism of a live Spot")),
         ({}, "praise_is_strong", ("passed", "strong", "strong")),
     ],
 )
@@ -139,13 +139,13 @@ def test_a_claim_that_passes_or_skips_a_check_waits(
         (
             {"stance": "criticism", "dishes": []},
             "is_a_vouch",
-            ("failed", "criticism", "vouch"),
+            ("failed", "criticism", "vouch, or criticism of a live Spot"),
             "not_a_vouch",
         ),
         (
             {"stance": "neutral", "dishes": []},
             "is_a_vouch",
-            ("failed", "neutral", "vouch"),
+            ("failed", "neutral", "vouch, or criticism of a live Spot"),
             "not_a_vouch",
         ),
         (
@@ -181,7 +181,7 @@ def test_an_unsure_claim_waits_with_its_reason_whatever_its_stance(
 
     assert query(CANDIDATES) == [(1, "pending", None)]
     assert query("select unsure_reason from musttry.candidates") == [("It may be sarcasm",)]
-    assert check(query, "is_a_vouch") == ("skipped", stance, "vouch")
+    assert check(query, "is_a_vouch") == ("skipped", stance, "vouch, or criticism of a live Spot")
 
 
 def test_being_unsure_does_not_excuse_a_false_quote(musttry, thread_answer, query):

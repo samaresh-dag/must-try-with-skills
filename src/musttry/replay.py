@@ -62,6 +62,7 @@ class Claimed:
 
     candidate_id: UUID
     reading: Reading
+    state: str
     decided: bool
     reject_reason: str | None
 
@@ -214,6 +215,7 @@ class _Row(Reading):
     raw_note_id: UUID
     extraction_id: UUID
     candidate_id: UUID | None  # NULL means the answer has no claims
+    state: str | None
     decided: bool
     reject_reason: str | None
 
@@ -229,9 +231,10 @@ def _answers_by_note(conn: psycopg.Connection, raw_note_id: UUID | None) -> list
     with conn.cursor(row_factory=class_row(_Row)) as cursor:
         rows = cursor.execute(
             """
-            select raw_note_id, extraction_id, candidate_id, decided_at is not null as decided,
-                reject_reason, stand_in as person, place, area, stance, strength, dishes,
-                price_inr, price_kind, unsure_reason is not null as unsure
+            select raw_note_id, extraction_id, candidate_id, state,
+                decided_at is not null as decided, reject_reason, stand_in as person,
+                place, area, stance, strength, dishes, price_inr, price_kind,
+                unsure_reason is not null as unsure
             from musttry.extractions left join musttry.candidates using (extraction_id)
             where raw_note_id = %(note)s
                 or %(note)s::uuid is null and raw_note_id in (
@@ -257,4 +260,4 @@ def _answers_by_note(conn: psycopg.Connection, raw_note_id: UUID | None) -> list
 
 def _claimed(row: _Row) -> Claimed:
     reading = Reading(**{field.name: getattr(row, field.name) for field in fields(Reading)})
-    return Claimed(row.candidate_id, reading, row.decided, row.reject_reason)
+    return Claimed(row.candidate_id, reading, row.state, row.decided, row.reject_reason)

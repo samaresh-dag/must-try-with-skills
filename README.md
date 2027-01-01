@@ -59,6 +59,24 @@ uv run --env-file .env musttry reject 1a2b3c4d not_must_try
 | `misread` | Claude misread the note |
 | `closed_down` | The place has closed |
 
+**Look after the live Spots.** `musttry spots` lists them with their IDs, Labels and any Criticism you kept. The other three commands show what will change and ask first:
+
+```sh
+uv run --env-file .env musttry spots
+uv run --env-file .env musttry label 5e6f7a8b hidden_gem best_value
+uv run --env-file .env musttry label 5e6f7a8b --remove best_value
+uv run --env-file .env musttry recheck 1a2b3c4d
+uv run --env-file .env musttry close 5e6f7a8b
+```
+
+| Command | What it does |
+|---|---|
+| `label` | Sets `famous` or `hidden_gem`, and `best_value` or `pricey`. Each replaces its opposite. A Label you never set stays unknown |
+| `recheck` | Keeps a waiting Criticism privately against a live Spot. It takes the Candidate's ID from `musttry status`, where it is marked `(criticism)` |
+| `close` | Takes the Spot off the map for good. Its history stays |
+
+Criticism waits for you only when a live Spot has a similar name. Any other is rejected as `not_a_vouch`.
+
 **Re-read an old note with a better version** by running `/extract-vouches` on it again and loading the new answer. Candidates you haven't decided are superseded and kept. Your decisions stay, and `load` and `status` list where the new reading differs from them.
 
 **Before a new extractor version can be used,** it has to pass on notes labelled by hand. `load` refuses it until then. Keep the test set outside this repo, so Claude can't see the answers:

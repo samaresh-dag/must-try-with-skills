@@ -3,6 +3,8 @@
 import json
 
 LINK = "https://blog.example/tiffins"
+OTHER_LINK = "https://food.example/dosas"
+PIN = "12.9661,77.7169"
 TEXT = "Asha Tiffins in Brookefield, pudi dosa ₹60, worth the walk"
 VERSION = "claude-opus-5-6@skill-v1"
 CLAIM = {

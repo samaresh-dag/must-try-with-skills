@@ -8,6 +8,7 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import class_row
 
+from musttry.decide import similar_spots
 from musttry.load import Answer, Claim
 from musttry.replay import Reading, earlier_decisions
 from musttry.settings import settings
@@ -49,7 +50,7 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
     for item_number, claim in enumerate(answer.items, start=1):
         decision = decisions[item_number - 1]
         checks = [
-            *check_claim(claim, note_text, people, prices),
+            *check_claim(claim, note_text, people, prices, _criticises_a_live_spot(conn, claim)),
             _check_not_decided_before(claim, decision),
         ]
         state, reject_reason = _decide(claim, checks)
@@ -95,7 +96,19 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
     return states
 
 
-def check_claim(claim: Claim, note_text: str, people: list[str], prices: range) -> list[Check]:
+def _criticises_a_live_spot(conn: psycopg.Connection, claim: Claim) -> bool:
+    """Whether clear Criticism may be about a live Spot. The owner says which one it is.
+
+    A claim has no pin yet, so only the names are compared.
+    """
+    return (
+        claim.stance == "criticism" and not claim.unsure and bool(similar_spots(conn, claim.place))
+    )
+
+
+def check_claim(
+    claim: Claim, note_text: str, people: list[str], prices: range, about_a_live_spot: bool
+) -> list[Check]:
     """Every check on the claim itself runs, so the owner sees all that is wrong.
 
     The first failure is the reason.
@@ -130,11 +143,11 @@ def check_claim(claim: Claim, note_text: str, people: list[str], prices: range) 
             f"{prices.start} to {prices.stop - 1}",
             "price_out_of_range",
         ),
-        Check(  # Criticism of a live Spot will pass too, once there are Spots (#13)
+        Check(  # Criticism of a live Spot is a reason to re-check it (D12)
             "is_a_vouch",
-            "skipped" if claim.unsure else _outcome(claim.stance == "vouch"),
-            claim.stance,
-            "vouch",
+            "skipped" if claim.unsure else _outcome(claim.stance == "vouch" or about_a_live_spot),
+            "criticism of a live Spot" if about_a_live_spot else claim.stance,
+            "vouch, or criticism of a live Spot",
             "not_a_vouch",
         ),
         Check(
@@ -186,6 +199,7 @@ class Waiting:
     state: str
     place: str
     area: str | None
+    stance: str
     unsure_reason: str | None
 
 
@@ -194,7 +208,7 @@ def waiting_candidates(conn: psycopg.Connection) -> list[Waiting]:
     with conn.cursor(row_factory=class_row(Waiting)) as cursor:
         return cursor.execute(
             """
-            select candidate_id, state, place, area, unsure_reason
+            select candidate_id, state, place, area, stance, unsure_reason
             from musttry.candidates
             where state in ('pending', 'needs_dish')
             order by created_at, extraction_id, item_number

@@ -147,10 +147,17 @@ When the newer version finds a claim the owner already decided (D91):
 ### Criticism (D12)
 
 A claim that a place isn't worth it is **not** a Vouch.
-- **The place is a live Spot:** it's saved privately as a reason to re-check.
+- **The place has a name like a live Spot's:** the Candidate waits. The owner says which Spot it is about with `musttry recheck`, and it is kept privately as a reason to re-check, or rejects it (D115, D116).
 - **The place is unknown to us:** the Candidate is rejected as `not_a_vouch`, unless Claude marked it unsure.
 
-The public never sees it.
+The public never sees it, and it never goes live as a Vouch.
+
+```
+clear Criticism ──► name like a live Spot's? ──no──► rejected: not_a_vouch
+                            │ yes
+                            └──► pending ──► owner types the Spot's number ──► y ──► flagged
+                                     └──► none of them ──► musttry reject
+```
 
 ## 5. Three quality gates (D17)
 
@@ -177,7 +184,7 @@ real note ───────► answer file ───────────
 | Evidence appears word for word in the note | `evidence_not_found` |
 | The person, when given, exists in the note | `unknown_person` |
 | Price is within the configured range, ₹5 to ₹10,000, when given (D82) | `price_out_of_range` |
-| Stance is a Vouch, or Criticism of a live Spot | `not_a_vouch`; an unsure claim skips this check and waits for the owner (D40) |
+| Stance is a Vouch, or Criticism of a place named like a live Spot (D115) | `not_a_vouch`; an unsure claim skips this check and waits for the owner (D40) |
 | A Vouch has strong praise | `praise_too_weak`; an unsure claim skips this check too (D84, D86) |
 | The owner hasn't decided the same claim before | `already_decided` (D91) |
 | A Vouch has at least one dish | Not rejected: waits as `needs_dish` (D22, D81) |
@@ -196,7 +203,7 @@ erDiagram
   vouchers ||--o{ note_people : "is"
   raw_notes ||--o{ extractions : "read by"
   extractions ||--o{ candidates : "produces"
-  candidates }o--o| spots : "approved as"
+  candidates }o--o| spots : "approved as, or Criticism of"
   regions ||--o{ spots : "contains"
   spots ||--|{ spot_dishes : "has"
   spots ||--o{ vouches : "backed by"
@@ -223,12 +230,12 @@ erDiagram
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Results are never updated or deleted (D83). Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | What was asked, of which service, and the whole reply (D101) | The same question is never sent twice. Never updated or deleted. A failed search leaves no row |
 | `regions` | 4 | Where a Spot may be: one row, Bengaluru (D95) | Another city is another row |
-| `spots`, `spot_dishes`, `vouches` | 4 | The live data | Written only by the approval functions |
+| `spots`, `spot_dishes`, `vouches` | 4 | The Spots, closed ones too; the view `live_spots` leaves those out (D117) | Written only by the functions below. One column per pair of opposite Labels, so a Spot can't have both (D114) |
 | `spot_events` | 4 | Every change to a Spot, with the whole Spot before and after | Never updated or deleted. A change without its event can't be committed (D96) |
 | `spot_photos` | 5b | Photo file, who took it (owner or friend), and their agreement | At most one per Spot |
 | `phone_book_loads`, `phone_book_places` | 6 | OSM snapshots with change history | Private |
 
-**Candidate states:** `pending`, `needs_dish`, `rejected`, `superseded`, `approved`.
+**Candidate states:** `pending`, `needs_dish`, `rejected`, `superseded`, `approved`, `flagged` (kept as Criticism of a live Spot, D116).
 
 **A row in `vouchers` is a possible Voucher.** It is added when a note is saved, before anyone knows whether that person makes a Vouch. Only Vouches are counted.
 
@@ -264,9 +271,9 @@ Only these database functions, which also decide Candidates. The command line an
 | `approve_new` | Creates a Spot with a pin, at least one dish and its first Vouch |
 | `approve_match` | Adds a Vouch and its new dishes to an existing Spot (D109, D110) |
 | `reject_candidate` (built in module 3, D42) | Closes a waiting Candidate for good, with one of the owner's reasons (D93) |
-| `set_labels` | Accepts or alters Labels |
-| `flag_recheck` | Records Criticism privately |
-| `close_spot` | Takes a Spot off the map and keeps its history |
+| `set_labels` | Gives a live Spot exactly these Labels; NULL is unknown (D114) |
+| `flag_recheck` | Keeps a waiting Candidate privately as Criticism of a live Spot (D116) |
+| `close_spot` | Takes a Spot off the map for good, and keeps its history (D117) |
 | `set_photo` (5b) | Adds, replaces or removes a Spot's photo |
 
 ## 7. Finding the pin
@@ -374,7 +381,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 ## 11. Observability
 
-- Every command that does work writes a `pipeline_runs` row: start, end, status, counts and code version. `status` only looks, so it isn't logged (D44).
+- Every command that does work writes a `pipeline_runs` row: start, end, status, counts and code version. `status` and `spots` only look, so they aren't logged (D44).
 - Every check writes its observed value and its limit.
 - `musttry status` shows recent runs, waiting Candidates, reject reasons, and where the newest reading differs from a decision.
 - **Stage 2** adds an outside alert for jobs that fail **or never start**, a keep-alive, and encrypted backups with a restore test.

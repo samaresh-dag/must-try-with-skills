@@ -12,7 +12,7 @@ from psycopg.rows import class_row
 from musttry.errors import MusttryError
 from musttry.settings import settings
 
-SHORT_ID = 8  # characters of a Candidate's ID that `status` shows
+SHORT_ID = 8  # characters of an ID that `status` and `spots` show
 PIN_FORMAT = "the pin must be latitude,longitude, such as 12.9661,77.7169"
 
 
@@ -29,30 +29,46 @@ class Found:
     unsure_reason: str | None
     evidence: str
     source_id: str
+    spot_id: UUID | None  # NULL unless it was approved, or kept as Criticism
+
+    @property
+    def clear_criticism(self) -> bool:
+        return self.stance == "criticism" and self.unsure_reason is None
+
+
+def find_by_id[Row](
+    conn: psycopg.Connection, row: type[Row], query: LiteralString, typed_id: str, not_found: str
+) -> Row:
+    """Find one row by its ID, or by the start of it. The query returns up to 2 rows."""
+    start = typed_id.lower()
+    found = []
+    if re.fullmatch(rf"[0-9a-f-]{{{SHORT_ID},36}}", start):
+        with conn.cursor(row_factory=class_row(row)) as cursor:
+            found = cursor.execute(query, (start,)).fetchall()
+    if not found:
+        raise MusttryError(not_found)
+    if len(found) > 1:
+        raise MusttryError("more than one ID starts like that; type more of it")
+    return found[0]
 
 
 def find_candidate(conn: psycopg.Connection, typed_id: str) -> Found:
     """Find a Candidate by its ID, or by the start of it that `status` shows."""
-    start = typed_id.lower()
-    found = []
-    if re.fullmatch(rf"[0-9a-f-]{{{SHORT_ID},36}}", start):
-        with conn.cursor(row_factory=class_row(Found)) as cursor:
-            found = cursor.execute(
-                """
-                select candidate_id, state in ('pending', 'needs_dish') as waiting, place, area,
-                    stance, dishes, price_inr, price_kind, unsure_reason, evidence, source_id
-                from musttry.candidates join musttry.extractions using (extraction_id)
-                    join musttry.raw_notes using (raw_note_id)
-                where starts_with(candidate_id::text, %s)
-                limit 2
-                """,
-                (start,),
-            ).fetchall()
-    if not found:
-        raise MusttryError("no Candidate has that ID; `musttry status` shows the ones waiting")
-    if len(found) > 1:
-        raise MusttryError("more than one Candidate's ID starts like that; type more of it")
-    return found[0]
+    return find_by_id(
+        conn,
+        Found,
+        """
+        select candidate_id, state in ('pending', 'needs_dish') as waiting, place, area,
+            stance, dishes, price_inr, price_kind, unsure_reason, evidence, source_id,
+            spot_id
+        from musttry.candidates join musttry.extractions using (extraction_id)
+            join musttry.raw_notes using (raw_note_id)
+        where starts_with(candidate_id::text, %s)
+        limit 2
+        """,
+        typed_id,
+        "no Candidate has that ID; `musttry status` shows the ones waiting",
+    )
 
 
 @dataclass(frozen=True)
@@ -90,7 +106,7 @@ def check_reason(conn: psycopg.Connection, reason: str) -> None:
 
 def reject(conn: psycopg.Connection, run_id: UUID, candidate_id: UUID, reason: str) -> bool:
     """Reject a waiting Candidate for good. Returns False if this was already decided."""
-    return _decide(
+    return call_function(
         conn, "select musttry.reject_candidate(%s, %s, %s)", candidate_id, reason, run_id
     )
 
@@ -106,7 +122,7 @@ def approve_new(
 
     Only a Candidate that isn't waiting can come without a pin.
     """
-    return _decide(
+    return call_function(
         conn,
         "select musttry.approve_new(%s, %s, %s, %s, %s)",
         candidate_id,
@@ -124,7 +140,7 @@ class SimilarSpot:
     area: str | None
     latitude: float
     longitude: float
-    metres: float
+    metres: float | None  # NULL means it wasn't compared with a pin
     dishes: list[str]
     price_inr: int | None
     price_kind: str | None
@@ -135,23 +151,32 @@ class SimilarSpot:
         return Pin(self.latitude, self.longitude)
 
 
-def similar_spots(conn: psycopg.Connection, place: str, pin: Pin) -> list[SimilarSpot]:
-    """Live Spots that may be this place, the most similar name first. The owner decides."""
+def similar_spots(
+    conn: psycopg.Connection, place: str | None, pin: Pin | None = None
+) -> list[SimilarSpot]:
+    """Live Spots that may be this place, the most similar name first. The owner decides.
+
+    Without a pin, they may be anywhere.
+    """
     limits = settings("match")
     with conn.cursor(row_factory=class_row(SimilarSpot)) as cursor:
         return cursor.execute(
             "select * from musttry.similar_spots(%s, %s, %s, %s, %s)",
-            (place, pin.latitude, pin.longitude, limits["least_name_score"], limits["most_metres"]),
+            (
+                place,
+                pin and pin.latitude,
+                pin and pin.longitude,
+                limits["least_name_score"],
+                limits["most_metres"],
+            ),
         ).fetchall()
 
 
-def choose_spot(typed: str, similar: list[SimilarSpot]) -> SimilarSpot | None:
-    """The owner types a Spot's number, or `new`, which gives None. Nothing is assumed."""
-    if typed.lower() == "new":
-        return None
+def choose_spot(typed: str, similar: list[SimilarSpot]) -> SimilarSpot:
+    """The owner types a Spot's number. Nothing is assumed."""
     by_number = {str(number): spot for number, spot in enumerate(similar, start=1)}
     if typed not in by_number:
-        raise MusttryError("that isn't one of the numbers, or `new`, so nothing was saved")
+        raise MusttryError("that isn't one of the choices, so nothing was saved")
     return by_number[typed]
 
 
@@ -163,13 +188,25 @@ def approve_match(
     added_dishes: list[str],
 ) -> bool:
     """Add a waiting Candidate to a live Spot. Returns False if it already backs that Spot."""
-    return _decide(
+    return call_function(
         conn,
         "select musttry.approve_match(%s, %s, %s, %s)",
         candidate_id,
         spot_id,
         added_dishes,
         run_id,
+    )
+
+
+def flag_recheck(
+    conn: psycopg.Connection, run_id: UUID, candidate_id: UUID, spot_id: UUID | None
+) -> bool:
+    """Keep a waiting Candidate as Criticism of a live Spot. Returns False if it already is.
+
+    Only a Candidate that isn't waiting can come without a Spot.
+    """
+    return call_function(
+        conn, "select musttry.flag_recheck(%s, %s, %s)", candidate_id, spot_id, run_id
     )
 
 
@@ -182,7 +219,8 @@ def vouch_result(conn: psycopg.Connection, candidate_id: UUID, spot_id: UUID) ->
     ).fetchone()
 
 
-def _decide(conn: psycopg.Connection, call: LiteralString, *values: object) -> bool:
+def call_function(conn: psycopg.Connection, call: LiteralString, *values: object) -> bool:
+    """Call one of our database functions. Returns whether anything changed."""
     try:
         [changed] = conn.execute(call, values).fetchone()
     except psycopg.errors.RaiseException as error:
