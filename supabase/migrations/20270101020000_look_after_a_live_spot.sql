@@ -15,7 +15,8 @@ comment on table musttry.spots is
 
 create view musttry.live_spots as select * from musttry.spots where closed_at is null;
 
-comment on view musttry.live_spots is 'The only Spots the public may see';
+comment on view musttry.live_spots is
+    'The Spots on the map. The public page reads these, and only the columns it shows';
 
 create function musttry.keep_a_closed_spot() returns trigger
 language plpgsql
@@ -30,6 +31,24 @@ create trigger closed_spots_never_change
 before update on musttry.spots
 for each row when (old.closed_at is not null)
 execute function musttry.keep_a_closed_spot();
+
+-- A change to its dishes or Vouches needs an event to be committed, so this stops those too.
+create function musttry.end_the_history_at_closing() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+    if musttry.newest_record(new.spot_id) ->> 'closed_at' is not null then
+        raise exception 'this Spot is closed, so it can''t change'
+            using errcode = 'restrict_violation';
+    end if;
+    return new;
+end;
+$$;
+
+create trigger closing_is_the_last_event
+before insert on musttry.spot_events
+for each row execute function musttry.end_the_history_at_closing();
 
 -- Every change to a live Spot starts here, so changes to one Spot take turns.
 create function musttry.lock_live_spot(chosen_spot uuid) returns musttry.spots
@@ -51,7 +70,8 @@ end;
 $$;
 
 create function musttry.set_labels(
-    chosen_spot uuid, new_fame_label text, new_value_label text, by_run uuid
+    chosen_spot uuid, shown_fame_label text, shown_value_label text,
+    new_fame_label text, new_value_label text, by_run uuid
 ) returns boolean
 language plpgsql
 set search_path = ''
@@ -64,6 +84,11 @@ begin
     then
         return false;
     end if;
+    if (current.fame_label, current.value_label)
+        is distinct from (shown_fame_label, shown_value_label)
+    then
+        raise exception 'the Labels changed while you were deciding, so nothing was saved';
+    end if;
     update musttry.spots s
     set fame_label = new_fame_label, value_label = new_value_label
     where s.spot_id = chosen_spot;
@@ -73,7 +98,8 @@ end;
 $$;
 
 comment on function musttry.set_labels is
-    'Gives a live Spot exactly these Labels. NULL means unknown. False means it has them already';
+    'Gives a live Spot exactly the new Labels, if it still has the ones the owner was shown. NULL '
+    'means unknown. False means it has the new ones already';
 
 create function musttry.close_spot(chosen_spot uuid, by_run uuid) returns boolean
 language plpgsql
@@ -84,10 +110,12 @@ declare
 begin
     -- Of two at the same moment, the second waits here and then finds it closed.
     select * into current from musttry.spots s where s.spot_id = chosen_spot for no key update;
+    if not found then
+        raise exception 'no Spot has that ID';
+    end if;
     if current.closed_at is not null then
         return false;
     end if;
-    perform musttry.lock_live_spot(chosen_spot);
     update musttry.spots s set closed_at = clock_timestamp() where s.spot_id = chosen_spot;
     perform musttry.record_spot_event(chosen_spot, 'closed', null, by_run);
     return true;
@@ -188,6 +216,9 @@ $$;
 comment on function musttry.similar_spots is
     'Live Spots with a similar name close to a pin, or anywhere if the pin is NULL. The limits are '
     'in config.toml';
+
+insert into musttry.reject_reasons (reason, chosen_by, description) values
+    ('not_a_spot', 'owner', 'The Criticism isn''t about a live Spot');
 
 -- Criticism stays in candidates, with its quote and its run. Once the owner has said which live Spot
 -- it is about, it is "flagged". It never becomes a Vouch.

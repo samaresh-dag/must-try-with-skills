@@ -94,12 +94,17 @@ def change_labels(labels: Labels, added: list[str], removed: list[str]) -> Label
     return labels
 
 
-def set_labels(conn: psycopg.Connection, run_id: UUID, spot_id: UUID, labels: Labels) -> bool:
-    """Give a live Spot exactly these Labels. Returns False if it has them already."""
+def set_labels(conn: psycopg.Connection, run_id: UUID, spot: Spot, labels: Labels) -> bool:
+    """Give a live Spot exactly these Labels. Returns False if it has them already.
+
+    Refused if its Labels are no longer the ones the owner was shown.
+    """
     return call_function(
         conn,
-        "select musttry.set_labels(%s, %s, %s, %s)",
-        spot_id,
+        "select musttry.set_labels(%s, %s, %s, %s, %s, %s)",
+        spot.spot_id,
+        spot.fame_label,
+        spot.value_label,
         labels.fame,
         labels.value,
         run_id,

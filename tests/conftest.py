@@ -314,3 +314,11 @@ def review(musttry):
         return result
 
     return run
+
+
+@pytest.fixture
+def live_spot(claims, review, query):
+    """Put the invented place live, and return its Spot's ID."""
+    review(claims(claim())[0])
+    [(spot_id,)] = query("select spot_id::text from musttry.spots")
+    return spot_id

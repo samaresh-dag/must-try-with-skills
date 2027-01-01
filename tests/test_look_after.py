@@ -9,14 +9,6 @@ EVENTS = "select count(*) from musttry.spot_events"
 
 
 @pytest.fixture
-def live_spot(claims, review, query):
-    """Put the invented place live, and return its Spot's ID."""
-    review(claims(claim())[0])
-    [(spot_id,)] = query("select spot_id::text from musttry.spots")
-    return spot_id
-
-
-@pytest.fixture
 def label(musttry, live_spot):
     def run(*labels, answer="y\n"):
         return musttry("label", live_spot, *labels, answer=answer)
@@ -230,7 +222,10 @@ def test_a_change_waits_for_a_closing_and_is_then_refused(live_spot, database_ur
     with psycopg.connect(database_url) as one, psycopg.connect(database_url) as two:
         one.execute("select musttry.close_spot(spot_id, run_id) from musttry.spots")
         two.execute("set lock_timeout = '300ms'")
-        set_famous = "select musttry.set_labels(spot_id, 'famous', null, run_id) from musttry.spots"
+        set_famous = (
+            "select musttry.set_labels(spot_id, null, null, 'famous', null, run_id)"
+            " from musttry.spots"
+        )
         with pytest.raises(psycopg.errors.LockNotAvailable):
             two.execute(set_famous)
         two.rollback()
@@ -239,3 +234,32 @@ def test_a_change_waits_for_a_closing_and_is_then_refused(live_spot, database_ur
             two.execute(set_famous)
 
     assert query(LABELS) == [(None, None)]
+
+
+def test_a_label_set_meanwhile_is_not_erased(live_spot, database_url, query):
+    """Two terminals show the same Spot. The second yes was about Labels that are gone."""
+    shown, by_run = "null, null", "run_id) from musttry.spots"
+    with psycopg.connect(database_url) as conn:
+        conn.execute(f"select musttry.set_labels(spot_id, {shown}, null, 'pricey', {by_run}")
+    with (
+        psycopg.connect(database_url) as conn,
+        pytest.raises(psycopg.errors.RaiseException, match="changed"),
+    ):
+        conn.execute(f"select musttry.set_labels(spot_id, {shown}, 'hidden_gem', null, {by_run}")
+
+    assert query(LABELS) == [(None, "pricey")]
+
+
+def test_the_database_refuses_even_a_recorded_change_to_a_closed_spot(close, database_url, query):
+    close()
+    with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.RestrictViolation):
+        conn.execute(
+            "insert into musttry.spot_dishes select spot_id, 'Vada', 'owner', candidate_id, run_id"
+            " from musttry.spot_dishes"
+        )
+        conn.execute(
+            "select musttry.record_spot_event(spot_id, 'dish_added', null, run_id)"
+            " from musttry.spots"
+        )
+
+    assert query("select dish from musttry.spot_dishes") == [("Pudi dosa",)]

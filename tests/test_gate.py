@@ -8,6 +8,7 @@ import pytest
 from psycopg.types.json import Jsonb
 from samples import CLAIM, LINK, VERSION, claim, write_answer
 
+MAY_PASS = "vouch, or criticism of a place named like a live Spot (0.5 or more)"
 CANDIDATES = "select item_number, state, reject_reason from musttry.candidates order by item_number"
 
 
@@ -93,7 +94,15 @@ def thread_answer(musttry, note, query, passed_version, tmp_path):
             "price_in_range",
             ("skipped", None, "5 to 10000"),
         ),
-        ({}, "is_a_vouch", ("passed", "vouch", "vouch, or criticism of a live Spot")),
+        (
+            {},
+            "is_a_vouch",
+            (
+                "passed",
+                "vouch",
+                MAY_PASS,
+            ),
+        ),
         ({}, "praise_is_strong", ("passed", "strong", "strong")),
     ],
 )
@@ -139,13 +148,21 @@ def test_a_claim_that_passes_or_skips_a_check_waits(
         (
             {"stance": "criticism", "dishes": []},
             "is_a_vouch",
-            ("failed", "criticism", "vouch, or criticism of a live Spot"),
+            (
+                "failed",
+                "criticism",
+                MAY_PASS,
+            ),
             "not_a_vouch",
         ),
         (
             {"stance": "neutral", "dishes": []},
             "is_a_vouch",
-            ("failed", "neutral", "vouch, or criticism of a live Spot"),
+            (
+                "failed",
+                "neutral",
+                MAY_PASS,
+            ),
             "not_a_vouch",
         ),
         (
@@ -181,7 +198,11 @@ def test_an_unsure_claim_waits_with_its_reason_whatever_its_stance(
 
     assert query(CANDIDATES) == [(1, "pending", None)]
     assert query("select unsure_reason from musttry.candidates") == [("It may be sarcasm",)]
-    assert check(query, "is_a_vouch") == ("skipped", stance, "vouch, or criticism of a live Spot")
+    assert check(query, "is_a_vouch") == (
+        "skipped",
+        stance,
+        MAY_PASS,
+    )
 
 
 def test_being_unsure_does_not_excuse_a_false_quote(musttry, thread_answer, query):

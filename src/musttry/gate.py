@@ -50,7 +50,7 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
     for item_number, claim in enumerate(answer.items, start=1):
         decision = decisions[item_number - 1]
         checks = [
-            *check_claim(claim, note_text, people, prices, _criticises_a_live_spot(conn, claim)),
+            *check_claim(claim, note_text, people, prices, _criticised_spots(conn, claim)),
             _check_not_decided_before(claim, decision),
         ]
         state, reject_reason = _decide(claim, checks)
@@ -96,18 +96,18 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
     return states
 
 
-def _criticises_a_live_spot(conn: psycopg.Connection, claim: Claim) -> bool:
-    """Whether clear Criticism may be about a live Spot. The owner says which one it is.
+def _criticised_spots(conn: psycopg.Connection, claim: Claim) -> list[str]:
+    """Names of the live Spots that clear Criticism may be about. The owner says which one it is.
 
     A claim has no pin yet, so only the names are compared.
     """
-    return (
-        claim.stance == "criticism" and not claim.unsure and bool(similar_spots(conn, claim.place))
-    )
+    if claim.stance != "criticism" or claim.unsure:
+        return []
+    return [spot.name for spot in similar_spots(conn, claim.place)]
 
 
 def check_claim(
-    claim: Claim, note_text: str, people: list[str], prices: range, about_a_live_spot: bool
+    claim: Claim, note_text: str, people: list[str], prices: range, criticised: list[str]
 ) -> list[Check]:
     """Every check on the claim itself runs, so the owner sees all that is wrong.
 
@@ -143,11 +143,14 @@ def check_claim(
             f"{prices.start} to {prices.stop - 1}",
             "price_out_of_range",
         ),
-        Check(  # Criticism of a live Spot is a reason to re-check it (D12)
+        Check(  # its name is older than letting Criticism of a live Spot pass too (D12)
             "is_a_vouch",
-            "skipped" if claim.unsure else _outcome(claim.stance == "vouch" or about_a_live_spot),
-            "criticism of a live Spot" if about_a_live_spot else claim.stance,
-            "vouch, or criticism of a live Spot",
+            "skipped" if claim.unsure else _outcome(claim.stance == "vouch" or bool(criticised)),
+            f"criticism; live Spots named alike: {', '.join(criticised)}"
+            if criticised
+            else claim.stance,
+            "vouch, or criticism of a place named like a live Spot"
+            f" ({settings('match')['least_name_score']} or more)",
             "not_a_vouch",
         ),
         Check(

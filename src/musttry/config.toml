@@ -15,8 +15,9 @@ region = "bengaluru" # a row in musttry.regions
 suggestions = 5
 timeout_seconds = 10
 
-# When `review` suggests that a Candidate is a Spot that is already live. Both must hold, and the
-# owner still confirms it.
+# When a Candidate may be about a Spot that is already live. `review` needs both to hold. Criticism
+# has no pin, so `load` and `recheck` use the name score alone: raising it rejects more Criticism.
+# The owner still confirms every match.
 [match]
 least_name_score = 0.5 # from 0 to 1, measured on invented names (D106)
 most_metres = 200 # between the two pins; a judgement, not measured

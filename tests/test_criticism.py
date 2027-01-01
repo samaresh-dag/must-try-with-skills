@@ -18,14 +18,6 @@ EVERYTHING = (
 
 
 @pytest.fixture
-def live_spot(claims, review, query):
-    """Put the invented place live, and return its Spot's ID."""
-    review(claims(claim())[0])
-    [(spot_id,)] = query("select spot_id::text from musttry.spots")
-    return spot_id
-
-
-@pytest.fixture
 def criticism(live_spot, claims):
     """Load a Criticism from another source, and return its Candidate's ID."""
 
@@ -54,10 +46,12 @@ def is_a_vouch(query, candidate_id):
 def test_only_criticism_of_a_live_spot_waits_for_the_owner(criticism, query, place, known):
     candidate_id = criticism(place=place)
 
-    allowed = "vouch, or criticism of a live Spot"
+    allowed = "vouch, or criticism of a place named like a live Spot (0.5 or more)"
     if known:
         assert query(STATE, candidate_id) == [("pending", None, False)]
-        assert is_a_vouch(query, candidate_id) == [("passed", "criticism of a live Spot", allowed)]
+        assert is_a_vouch(query, candidate_id) == [
+            ("passed", "criticism; live Spots named alike: Asha Tiffins", allowed)
+        ]
     else:
         assert query(STATE, candidate_id) == [("rejected", "not_a_vouch", False)]
         assert is_a_vouch(query, candidate_id) == [("failed", "criticism", allowed)]
@@ -257,3 +251,11 @@ def test_a_replay_that_differs_says_it_was_kept_as_criticism(
     assert "Asha Tiffins, Brookefield: kept as Criticism; stance: criticism -> vouch" in (
         result.stdout
     )
+
+
+def test_criticism_of_another_place_is_rejected_with_an_honest_reason(musttry, criticism, query):
+    candidate_id = criticism(place="Usha Tiffins")
+    result = musttry("reject", candidate_id, "not_a_spot")
+
+    assert result.returncode == 0, result.stderr
+    assert query(STATE, candidate_id) == [("rejected", "not_a_spot", False)]

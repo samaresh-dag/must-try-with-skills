@@ -413,7 +413,7 @@ def _show_similar(similar: list[SimilarSpot]) -> None:
     for number, spot in enumerate(similar, start=1):
         away = "" if spot.metres is None else f", {spot.metres:.0f} m away"
         print(f"  {number}. {_one_line(_where(spot.name, spot.area))}{away}")
-        _show_spot_details(spot)
+        _show_dishes_and_price(spot)
         print(f"     {spot.pin.map_link}")
 
 
@@ -500,18 +500,20 @@ def _spots(conn: psycopg.Connection, args: argparse.Namespace) -> None:
     print(f"Live Spots: {len(spots)}")
     for spot in spots:
         print(f"  {_short(spot.spot_id)}  {_one_line(_where(spot.name, spot.area))}")
-        _show_spot_details(spot)
+        _show_spot(spot)
 
 
-def _show_spot_details(spot: Spot | SimilarSpot) -> None:
+def _show_spot(spot: Spot) -> None:
+    print(f"     Labels: {spot.labels}")
+    _show_dishes_and_price(spot)
+    for quote in spot.criticisms:
+        print(f'     Re-check: "{_one_line(quote)}"')
+
+
+def _show_dishes_and_price(spot: Spot | SimilarSpot) -> None:
     kind = f" ({spot.price_kind})" if spot.price_kind else ""
-    if isinstance(spot, Spot):
-        print(f"     Labels: {spot.labels}")
     print(f"     Dishes: {_one_line(', '.join(spot.dishes))}")
     print(f"     Price: {_value(spot.price_inr)}{kind}; {_count(spot.vouchers, 'Voucher')}")
-    if isinstance(spot, Spot):
-        for quote in spot.criticisms:
-            print(f'     Re-check: "{_one_line(quote)}"')
 
 
 def _label(conn: psycopg.Connection, args: argparse.Namespace) -> None:
@@ -524,7 +526,7 @@ def _label(conn: psycopg.Connection, args: argparse.Namespace) -> None:
             print(f"Spot: {_one_line(_where(spot.name, spot.area))}")
             print(f"Labels: {spot.labels} -> {labels}")
             _ask("Save it? [y/N] ")
-        changed = set_labels(conn, run_id, spot.spot_id, labels)
+        changed = set_labels(conn, run_id, spot, labels)
         counts.update(labelled=int(changed), duplicate=int(not changed))
     print("Saved the Labels." if changed else "The Labels are already so. Nothing changed.")
 
@@ -534,7 +536,7 @@ def _close(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         spot = find_spot(conn, args.spot)
         if spot.closed_at is None:  # otherwise there is nothing to confirm
             print(f"Spot: {_one_line(_where(spot.name, spot.area))}")
-            _show_spot_details(spot)
+            _show_spot(spot)
             _ask("Take it off the map? This can't be undone. [y/N] ")
         closed = close_spot(conn, run_id, spot.spot_id)
         counts.update(closed=int(closed), duplicate=int(not closed))

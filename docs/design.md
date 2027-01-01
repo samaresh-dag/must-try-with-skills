@@ -150,13 +150,13 @@ A claim that a place isn't worth it is **not** a Vouch.
 - **The place has a name like a live Spot's:** the Candidate waits. The owner says which Spot it is about with `musttry recheck`, and it is kept privately as a reason to re-check, or rejects it (D115, D116).
 - **The place is unknown to us:** the Candidate is rejected as `not_a_vouch`, unless Claude marked it unsure.
 
-The public never sees it, and it never goes live as a Vouch.
+The public never sees it, and clear Criticism never goes live as a Vouch. The owner settles an unsure claim either way (D113).
 
 ```
 clear Criticism ──► name like a live Spot's? ──no──► rejected: not_a_vouch
                             │ yes
                             └──► pending ──► owner types the Spot's number ──► y ──► flagged
-                                     └──► none of them ──► musttry reject
+                                     └──► none of them ──► musttry reject … not_a_spot
 ```
 
 ## 5. Three quality gates (D17)
@@ -214,7 +214,7 @@ erDiagram
   reject_reasons |o--o{ candidates : "explains"
   pipeline_runs ||--o{ candidates : "made by"
   pipeline_runs ||--o{ place_lookups : "asked by"
-  pipeline_runs |o--o{ candidates : "rejected or superseded by"
+  pipeline_runs |o--o{ candidates : "decided or superseded by"
   extractions |o--o{ candidates : "supersedes"
 ```
 
@@ -226,7 +226,7 @@ erDiagram
 | `pipeline_runs` | 1 | One row per command run; a `review` that searches for a pin adds a `locate` run (D101) | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
-| `candidates` | 3 | One row per claim: waiting, approved, rejected or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
+| `candidates` | 3 | One row per claim: waiting, approved, rejected, flagged or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Results are never updated or deleted (D83). Reasons are a table, so adding one is easy |
 | `place_lookups` | 4 | What was asked, of which service, and the whole reply (D101) | The same question is never sent twice. Never updated or deleted. A failed search leaves no row |
 | `regions` | 4 | Where a Spot may be: one row, Bengaluru (D95) | Another city is another row |
@@ -271,7 +271,7 @@ Only these database functions, which also decide Candidates. The command line an
 | `approve_new` | Creates a Spot with a pin, at least one dish and its first Vouch |
 | `approve_match` | Adds a Vouch and its new dishes to an existing Spot (D109, D110) |
 | `reject_candidate` (built in module 3, D42) | Closes a waiting Candidate for good, with one of the owner's reasons (D93) |
-| `set_labels` | Gives a live Spot exactly these Labels; NULL is unknown (D114) |
+| `set_labels` | Gives a live Spot exactly these Labels, if it still has the ones the owner was shown; NULL is unknown (D114) |
 | `flag_recheck` | Keeps a waiting Candidate privately as Criticism of a live Spot (D116) |
 | `close_spot` | Takes a Spot off the map for good, and keeps its history (D117) |
 | `set_photo` (5b) | Adds, replaces or removes a Spot's photo |
@@ -381,7 +381,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 
 ## 11. Observability
 
-- Every command that does work writes a `pipeline_runs` row: start, end, status, counts and code version. `status` and `spots` only look, so they aren't logged (D44).
+- Every command that does work writes a `pipeline_runs` row: start, end, status, counts and code version. `status` and `spots` only look, so they aren't logged (D44, D117).
 - Every check writes its observed value and its limit.
 - `musttry status` shows recent runs, waiting Candidates, reject reasons, and where the newest reading differs from a decision.
 - **Stage 2** adds an outside alert for jobs that fail **or never start**, a keep-alive, and encrypted backups with a restore test.

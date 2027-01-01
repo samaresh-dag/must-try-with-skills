@@ -45,7 +45,7 @@ def candidate_of(query):
 
 
 @pytest.fixture
-def live_spot(musttry, load, candidate_of):
+def approved(musttry, load, candidate_of):
     """Approve the invented claim, and return its Candidate's ID."""
     load(VERSION, CLAIM)
     result = musttry("review", candidate_of(VERSION), "--pin", PIN)
@@ -77,11 +77,11 @@ def test_an_approval_that_fails_midway_saves_nothing(
     ]
 
 
-def test_an_approval_is_recorded_with_before_and_after(live_spot, query):
+def test_an_approval_is_recorded_with_before_and_after(approved, query):
     [(event_type, candidate_id, before, after)] = query(
         "select event_type, candidate_id::text, before, after from musttry.spot_events"
     )
-    assert (event_type, candidate_id, before) == ("approved_new", live_spot, None)
+    assert (event_type, candidate_id, before) == ("approved_new", approved, None)
     [dish], [vouch] = after.pop("dishes"), after.pop("vouches")
     assert (
         after.items()
@@ -96,7 +96,7 @@ def test_an_approval_is_recorded_with_before_and_after(live_spot, query):
         }.items()
     )
     assert (dish["dish"], dish["supplied_by"]) == ("Pudi dosa", "note")
-    assert (vouch["source_id"], vouch["candidate_id"]) == (LINK, live_spot)
+    assert (vouch["source_id"], vouch["candidate_id"]) == (LINK, approved)
 
 
 @pytest.mark.parametrize(
@@ -113,7 +113,7 @@ def test_an_approval_is_recorded_with_before_and_after(live_spot, query):
         " changed_by_run = null",
     ],
 )
-def test_the_database_refuses_to_rewrite_history(live_spot, database_url, statement):
+def test_the_database_refuses_to_rewrite_history(approved, database_url, statement):
     with psycopg.connect(database_url) as conn, pytest.raises(psycopg.errors.RestrictViolation):
         conn.execute(statement)
 
@@ -145,7 +145,7 @@ def test_the_database_refuses_to_rewrite_history(live_spot, database_url, statem
     ],
 )
 def test_the_database_refuses_an_incomplete_or_unrecorded_change(
-    live_spot, database_url, everything, statement
+    approved, database_url, everything, statement
 ):
     before = everything()
     with pytest.raises(psycopg.errors.IntegrityError), psycopg.connect(database_url) as conn:
@@ -154,7 +154,7 @@ def test_the_database_refuses_an_incomplete_or_unrecorded_change(
     assert everything() == before
 
 
-def test_a_recorded_change_keeps_what_was_there_before(live_spot, database_url, query):
+def test_a_recorded_change_keeps_what_was_there_before(approved, database_url, query):
     with psycopg.connect(database_url) as conn:
         conn.execute("update musttry.spots set name = 'Asha Tiffin Room'")
         conn.execute(
@@ -167,7 +167,7 @@ def test_a_recorded_change_keeps_what_was_there_before(live_spot, database_url, 
     ) == [(None, "Asha Tiffins"), ("Asha Tiffins", "Asha Tiffin Room")]
 
 
-def test_one_query_traces_a_live_spot_to_its_original_note(live_spot, query):
+def test_one_query_traces_a_live_spot_to_its_original_note(approved, query):
     assert query(
         """
         select s.name, e.extractor_version, c.evidence, n.source_id, n.cleaned_text
@@ -181,7 +181,7 @@ def test_one_query_traces_a_live_spot_to_its_original_note(live_spot, query):
 
 
 def test_a_replay_leaves_an_approved_candidate_and_its_spot_untouched(
-    musttry, load, live_spot, query, everything
+    musttry, load, approved, query, everything
 ):
     approved = "select * from musttry.candidates where state = 'approved'"
     before = query(approved), everything()
@@ -219,7 +219,7 @@ def test_a_reread_with_no_dish_does_not_ask_again_after_the_owner_added_one(
     ],
 )
 def test_a_reread_claim_cannot_become_a_second_spot(
-    musttry, load, live_spot, candidate_of, query, changes, refused
+    musttry, load, approved, candidate_of, query, changes, refused
 ):
     load(V2, CLAIM | changes)
     result = musttry("review", candidate_of(V2), "--pin", OTHER_PIN)
@@ -239,7 +239,7 @@ def test_kannada_vowel_marks_tell_two_places_apart(musttry, load, candidate_of, 
     assert query("select count(*) from musttry.spots") == [(2,)]
 
 
-def test_an_edited_note_does_not_make_a_second_spot(musttry, live_spot, note, query, tmp_path):
+def test_an_edited_note_does_not_make_a_second_spot(musttry, approved, note, query, tmp_path):
     musttry("ingest", note(TEXT + "!"), "--source", LINK)
     [(edited,)] = query(
         "select raw_note_id::text from musttry.raw_notes where cleaned_text like '%%!'"

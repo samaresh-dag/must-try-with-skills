@@ -58,6 +58,7 @@ uv run --env-file .env musttry reject 1a2b3c4d not_must_try
 | `not_must_try` | You don't find it worth a Spot |
 | `misread` | Claude misread the note |
 | `closed_down` | The place has closed |
+| `not_a_spot` | It is Criticism, and not of a live Spot |
 
 **Look after the live Spots.** `musttry spots` lists them with their IDs, Labels and any Criticism you kept. The other three commands show what will change and ask first:
 
@@ -75,7 +76,7 @@ uv run --env-file .env musttry close 5e6f7a8b
 | `recheck` | Keeps a waiting Criticism privately against a live Spot. It takes the Candidate's ID from `musttry status`, where it is marked `(criticism)` |
 | `close` | Takes the Spot off the map for good. Its history stays |
 
-Criticism waits for you only when a live Spot has a similar name. Any other is rejected as `not_a_vouch`.
+Criticism waits for you only when a live Spot has a similar name. Any other is rejected as `not_a_vouch`. The name limit is the one under `[match]` that `review` uses too.
 
 **Re-read an old note with a better version** by running `/extract-vouches` on it again and loading the new answer. Candidates you haven't decided are superseded and kept. Your decisions stay, and `load` and `status` list where the new reading differs from them.
 
