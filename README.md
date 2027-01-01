@@ -34,11 +34,14 @@ uv run --env-file .env musttry load answers/<note ID>.json
 
 `load` checks each claim and turns it into one Candidate: `pending`, `needs_dish`, or `rejected` with a reason. `musttry status` lists the ones waiting and counts the reject reasons. The price limits are in [src/musttry/config.toml](src/musttry/config.toml).
 
-**Put a Candidate live as a new Spot** with its ID and a pin, latitude first. It shows you the claim and a map link to the pin, and asks first:
+**Put a Candidate live as a new Spot** with its ID. It shows you the claim and suggested pins as map links. Type a number, or a pin of your own with the latitude first. It asks before anything goes live:
 
 ```sh
+uv run --env-file .env musttry review 1a2b3c4d
 uv run --env-file .env musttry review 1a2b3c4d --pin 12.9661,77.7169 --dish "Pudi dosa"
 ```
+
+With `--pin`, nothing is searched for. Without it, the place, area and city are sent to [Nominatim](https://nominatim.org), OpenStreetMap's search, and the answer is saved so the same search is never sent twice. Its public server is free and run on donated machines. **Read its [usage policy](https://operations.osmfoundation.org/policies/nominatim/) first, because you are responsible for following it:** at most 1 request a second, no bulk searches, and a User-Agent that names your app. If you run your own copy, put your app's name in [config.toml](src/musttry/config.toml). To use another server, set `MUSTTRY_NOMINATIM_URL`.
 
 `--dish` adds a dish the note doesn't name, and is recorded as yours. A `needs_dish` Candidate can't go live without one. Don't copy the pin from Google Maps. If two people praise the same place, approve only the first for now: matching the second to the same Spot comes with #12.
 

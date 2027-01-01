@@ -95,15 +95,22 @@ def reject(conn: psycopg.Connection, run_id: UUID, candidate_id: UUID, reason: s
 
 
 def approve_new(
-    conn: psycopg.Connection, run_id: UUID, candidate_id: UUID, pin: Pin, added_dishes: list[str]
+    conn: psycopg.Connection,
+    run_id: UUID,
+    candidate_id: UUID,
+    pin: Pin | None,
+    added_dishes: list[str],
 ) -> bool:
-    """Put a waiting Candidate live as a new Spot. Returns False if it already is one."""
+    """Put a waiting Candidate live as a new Spot. Returns False if it already is one.
+
+    Only a Candidate that isn't waiting can come without a pin.
+    """
     return _decide(
         conn,
         "select musttry.approve_new(%s, %s, %s, %s, %s)",
         candidate_id,
-        pin.latitude,
-        pin.longitude,
+        pin and pin.latitude,
+        pin and pin.longitude,
         added_dishes,
         run_id,
     )

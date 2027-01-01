@@ -1,12 +1,16 @@
 """Every test gets its own empty database, built from the real migration files."""
 
+import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import psycopg
 import pytest
@@ -19,6 +23,8 @@ MIGRATIONS = sorted((REPO / "supabase" / "migrations").glob("*.sql"))
 SERVER_URL = os.environ.get(
     "MUSTTRY_TEST_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 )
+# No test may reach the real Nominatim, so by default its address leads nowhere.
+NOBODY_THERE = "http://127.0.0.1:9"
 MUSTTRY = Path(sys.executable).parent / "musttry"
 
 # The tests create and drop databases, so they must never point at the hosted project.
@@ -87,7 +93,52 @@ def musttry_env(database_url, cleaned_dir):
         "MUSTTRY_DATABASE_URL": database_url,
         "MUSTTRY_HASH_SECRET": "only-for-tests-" * 3,
         "MUSTTRY_CLEANED_DIR": str(cleaned_dir),
+        "MUSTTRY_NOMINATIM_URL": NOBODY_THERE,
     }
+
+
+class SavedReplies:
+    """Stands in for Nominatim: gives a saved reply, and keeps every request it gets."""
+
+    def __init__(self):
+        self.requests = []
+        self.reply([])
+        replies = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                url = urlsplit(self.path)
+                replies.requests.append(
+                    {
+                        "at": time.monotonic(),
+                        "path": url.path,
+                        "asked": dict(parse_qsl(url.query)),
+                        "user_agent": self.headers["User-Agent"],
+                    }
+                )
+                self.send_response(replies.status)
+                self.end_headers()
+                self.wfile.write(replies.body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def reply(self, body, status=200):
+        self.body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.status = status
+
+
+@pytest.fixture
+def nominatim(musttry_env):
+    replies = SavedReplies()
+    musttry_env["MUSTTRY_NOMINATIM_URL"] = replies.url
+    yield replies
+    replies.server.shutdown()
+    replies.server.server_close()
 
 
 @pytest.fixture

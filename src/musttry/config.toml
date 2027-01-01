@@ -4,3 +4,13 @@
 [price_inr]
 min = 5
 max = 10000
+
+# Where pins are suggested from. The public Nominatim server has rules, and breaking them gets us
+# banned: https://operations.osmfoundation.org/policies/nominatim/
+# To switch to another server, set MUSTTRY_NOMINATIM_URL. The code need not change.
+[nominatim]
+url = "https://nominatim.openstreetmap.org"
+user_agent = "MustTry/0.1 (+https://github.com/samaresh-dag/must-try-with-skills)"
+region = "bengaluru" # a row in musttry.regions
+suggestions = 5
+timeout_seconds = 10

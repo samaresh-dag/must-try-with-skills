@@ -36,3 +36,29 @@ def write_answer(folder, note_id, **changes):
     path = folder / f"{note_id}.json"
     path.write_text(json.dumps(answer | changes))
     return path
+
+
+# An invented place in the shape Nominatim documents for format=jsonv2:
+# https://nominatim.org/release-docs/latest/api/Search/
+FOUND = {
+    "place_id": 204751033,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+    "osm_type": "node",
+    "osm_id": 437595031,
+    "lat": "12.9661000",
+    "lon": "77.7169000",
+    "category": "amenity",
+    "type": "restaurant",
+    "place_rank": 30,
+    "importance": 9.99999999995449e-06,
+    "addresstype": "amenity",
+    "name": "Asha Tiffins",
+    "display_name": "Asha Tiffins, Brookefield, Bengaluru, Karnataka, 560037, India",
+    "boundingbox": ["12.9660500", "12.9661500", "77.7168500", "77.7169500"],
+}
+ELSEWHERE = FOUND | {
+    "osm_id": 437595032,
+    "lat": "12.9986000",
+    "lon": "77.7610000",
+    "display_name": "Asha Tiffins, Kadugodi, Bengaluru, Karnataka, 560067, India",
+}

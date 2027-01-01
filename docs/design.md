@@ -86,7 +86,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 
 **3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
-**4. Approve.** `musttry review` shows the claim, its source and the pin as a map link. Proposed pins (#11) and similar Spots nearby (#12) come next. The owner approves the first as a **new Spot** and the second as a **match** to it.
+**4. Approve.** `musttry review` shows the claim, its source and suggested pins as map links. The owner picks one or types another. Similar Spots nearby (#12) come next. The owner approves the first as a **new Spot** and the second as a **match** to it.
 
 **5. Show.** The card reads: *Asha Tiffins · Pudi dosa · Best value · 2 vouchers · last vouched 3 weeks ago*.
 
@@ -206,6 +206,7 @@ erDiagram
   candidates ||--o{ check_results : "checked by"
   reject_reasons |o--o{ candidates : "explains"
   pipeline_runs ||--o{ candidates : "made by"
+  pipeline_runs ||--o{ place_lookups : "asked by"
   pipeline_runs |o--o{ candidates : "rejected or superseded by"
   extractions |o--o{ candidates : "supersedes"
 ```
@@ -220,7 +221,7 @@ erDiagram
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
 | `candidates` | 3 | One row per claim: waiting, approved, rejected or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
 | `check_results`, `reject_reasons` | 3 | Every check, pass or fail | Results are never updated or deleted (D83). Reasons are a table, so adding one is easy |
-| `place_lookups` | 4 | Saved Nominatim answers | The same question is never sent twice |
+| `place_lookups` | 4 | What was asked, of which service, and the whole reply (D101) | The same question is never sent twice. Never updated or deleted. A failed search leaves no row |
 | `regions` | 4 | Where a Spot may be: one row, Bengaluru (D95) | Another city is another row |
 | `spots`, `spot_dishes`, `vouches` | 4 | The live data | Written only by the approval functions |
 | `spot_events` | 4 | Every change to a Spot, with the whole Spot before and after | Never updated or deleted. A change without its event can't be committed (D96) |
@@ -275,6 +276,25 @@ Only these database functions, which also decide Candidates. The command line an
 | 1 | Nominatim (OSM search), or coordinates the owner enters |
 | 2 | The same, plus the Phone Book and a friend's optional location |
 
+```
+review (no --pin) ──► asked before? ──yes──► saved answer ──┐
+                          │ no                              ├──► owner picks or types a pin ──► y ──► live
+                          └──► Nominatim ──► saved ─────────┤
+                                   └─ outage: nothing saved ┘
+```
+
+**Nominatim's rules.** Read on 2026-12-31 in its [usage policy](https://operations.osmfoundation.org/policies/nominatim/), before the first request. It can change without notice, and the owner is responsible for following it.
+
+| Rule | How we follow it |
+|---|---|
+| At most 1 request a second, from one machine | A database lock, and a 1-second wait before each request (D102) |
+| Results are cached; the same query isn't repeated | `place_lookups` (D101) |
+| A User-Agent that names the app | `MustTry/0.1` with the repo link, in `config.toml` (D103) |
+| No personal data | Only the place, its area and the city are sent, never the quote or the person |
+| Able to switch service without a software update | `MUSTTRY_NOMINATIM_URL` |
+| Credit OpenStreetMap, under the ODbL | Shown with the suggestions; the app's map shows it too |
+| No bulk, grid or autocomplete searches | One search per Candidate, only when the owner runs `review` |
+
 **The owner always chooses the final pin.** In the old S3 spike, typed area names failed for 6 of 25 places, so no source is trusted alone.
 
 **Matching (D23).** A Candidate is proposed as an existing Spot when names are similar *and* the two are close. The starting name score is 0.5, from the old S3 spike. It lives in config, and the owner confirms every match.
@@ -310,6 +330,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Guessing a name from its scrambled ID | The hash uses a secret key kept outside the repo |
 | Someone reading raw notes | Tables are in a private schema; the public can call only listed functions (D31) |
 | A photo giving away where or when it was taken | Hidden file data is removed before upload; only photo files are public |
+| Nominatim learns which places we look up | Only the place, area and city are sent, with the app's name and the repo link (D103) |
 | Claude sees the real names while finding them | Never stored in our database; the Claude Code session log on the laptop does hold them (D63) |
 | A pasted note containing instructions for Claude | The skill treats notes as data (tested on an invented note), and the quality gate checks every item |
 | Secrets or notes in the public repo | `.env`, notes, cleaned notes, answers and backups are git-ignored; CI scans for secrets |
@@ -359,6 +380,8 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Supabase pauses during a quiet week in stage 1 | The owner resumes it from the dashboard; stage 2 fixes it |
 | The old region box may cut off eastern Kadugodi | Checked on 2026-12-31: it cleared Kadugodi by about 450 m but cut the city's edge, so the box now ends at 77.79 (D95) |
 | Until #12, two people praising one place could become two Spots | Approve only the first, and leave the second waiting |
+| Nominatim is down, finds nothing, or blocks us | The owner types the pin; another server is one setting away |
+| The rate limit is kept per database, so a search on the laptop's and one on the hosted database could overlap | One owner runs one command at a time |
 | OpenFreeMap goes down or closes | The nearest list still works; change the tile address in config |
 | MapLibre makes the first load slow | Measured in 5a against the 3-second limit; the list loads first |
 | Too few good Vouches | Collect notes from day one, alongside the modules |
@@ -373,6 +396,7 @@ Volumes marked * are estimates, not measurements.
 | One person approving | More than about 20 Candidates a day | Trusted approvers, or auto-approval of matches |
 | Free map tiles with no uptime promise | A public launch | Our own copy of OpenFreeMap, a paid provider or Google Maps |
 | Photo downloads | About 25,000 photo views a month, at 200 KB each | Smaller images, or a separate image host |
+| The public Nominatim server | Regular lookups for many users, which its policy discourages | The Phone Book, a paid provider or our own Nominatim |
 | Overpass for the Phone Book | Several cities | Regional OSM extract files, read as a stream |
 | `status` working out differences in Python (D94) | Thousands of notes with a decision | Only notes re-read since the last look, or a saved table |
 | 500 MB database | About 50,000 notes, at 10 KB each with everything derived from them | Raw notes in object storage; paid database |
@@ -388,10 +412,10 @@ Volumes marked * are estimates, not measurements.
 | OpenFreeMap: no key or request limit; credit required; no uptime promise, and it may close without notice | [Home page](https://openfreemap.org), [terms](https://openfreemap.org/tos/) |
 | Compressed size: MapLibre 6.23.1 about 426 KB (script, worker and CSS); Leaflet's script 43 KB | Measured from unpkg with `gzip` |
 | Kadugodi's eastern end is 77.7758; Bengaluru's is 77.7841, and its northern end 13.1426 (checked 2026-12-31) | OpenStreetMap boundaries, through Overpass |
+| Nominatim: at most 1 request a second, results cached, the app named, no bulk use (checked 2026-12-31) | [Usage policy](https://operations.osmfoundation.org/policies/nominatim/); section 7 |
 | Schedules in public repos stop after 60 days without activity | [GitHub docs](https://docs.github.com/actions/managing-workflow-runs/disabling-and-enabling-a-workflow) |
 
 | Still to check | When |
 |---|---|
-| Nominatim's usage rules | Module 4 |
 | GitHub Actions and Pages free limits for public repos | Modules 1 and 5a |
 | Google's rules on showing OSM pins | Only if v2 switches maps |

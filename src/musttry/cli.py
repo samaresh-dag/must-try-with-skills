@@ -12,6 +12,7 @@ import psycopg
 from musttry.decide import (
     SHORT_ID,
     Found,
+    Pin,
     approve_new,
     check_reason,
     find_candidate,
@@ -22,6 +23,7 @@ from musttry.errors import MusttryError, safe_message
 from musttry.gate import make_candidates, rejected_counts, superseded_count, waiting_candidates
 from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
 from musttry.load import Answer, read_answer, save_answer
+from musttry.locate import CREDIT, Suggestion, choose_pin, suggest_pins
 from musttry.people import parse_people
 from musttry.replay import (
     Difference,
@@ -102,7 +104,9 @@ def _parse_args() -> argparse.Namespace:
     review = commands.add_parser("review", help="approve a waiting Candidate as a new Spot")
     review.add_argument("candidate", metavar="ID", help="its ID, as shown by `musttry status`")
     review.add_argument(
-        "--pin", required=True, metavar="LAT,LON", help="where it is, such as 12.9661,77.7169"
+        "--pin",
+        metavar="LAT,LON",
+        help="where it is, such as 12.9661,77.7169; leave it out to see suggestions",
     )
     review.add_argument(
         "--dish",
@@ -303,14 +307,17 @@ def _confirm_answer(answer: Answer, replaced: list[tuple[str, int]]) -> None:
 
 
 def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    suggestions = _suggest(conn, args.candidate) if args.pin is None else []
     with logged_run(conn, "review") as (run_id, counts):
-        pin = parse_pin(args.pin)
+        pin = None if args.pin is None else parse_pin(args.pin)
         added = [" ".join(dish.split()) for dish in args.dish]
         candidate = find_candidate(conn, args.candidate)
         if candidate.waiting:  # otherwise there is nothing to confirm, only to explain
             _show_candidate(candidate)
             if added:
                 print(f"You add: {_one_line(', '.join(added))}")
+            if pin is None:
+                pin = _choose_pin(suggestions)
             print(f"Check the pin: {pin.map_link}")
             _ask("Put it live as a new Spot? This can't be undone. [y/N] ")
         approved = approve_new(conn, run_id, candidate.candidate_id, pin, added)
@@ -319,6 +326,37 @@ def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         print("Approved: 1 new Spot is live, with its first Vouch.")
     else:
         print("You already approved this Candidate. Nothing changed, including its pin and dishes.")
+
+
+def _suggest(conn: psycopg.Connection, typed_id: str) -> list[Suggestion]:
+    """Search in a run of its own, so the answer is kept even if the owner then says no."""
+    try:
+        candidate = find_candidate(conn, typed_id)
+    except MusttryError:  # the review looks again, says why and logs it
+        return []
+    if not candidate.waiting:
+        return []
+    try:
+        with logged_run(conn, "locate") as (run_id, counts):
+            suggestions, sent = suggest_pins(conn, run_id, candidate.place, candidate.area)
+            counts.update(requests=int(sent), suggestions=len(suggestions))
+    except MusttryError as error:  # the owner can still enter a pin
+        print(f"musttry: no suggestions: {safe_message(error)}", file=sys.stderr)
+        return []
+    if not suggestions:
+        print("The place search found nothing.")
+    return suggestions
+
+
+def _choose_pin(suggestions: list[Suggestion]) -> Pin:
+    if not suggestions:
+        return choose_pin(_answer("Type the pin as latitude,longitude: "), suggestions)
+    print("Suggested pins:")
+    for number, suggestion in enumerate(suggestions, start=1):
+        print(f"  {number}. {_one_line(suggestion.display_name)}")
+        print(f"     {suggestion.pin.map_link}")
+    print(CREDIT)
+    return choose_pin(_answer("Type a number, or another pin as latitude,longitude: "), suggestions)
 
 
 def _reject(conn: psycopg.Connection, args: argparse.Namespace) -> None:
@@ -375,12 +413,15 @@ def _confirm(note: Note, leftovers: list[str]) -> None:
 
 
 def _ask(question: str) -> None:
-    try:
-        answer = input(question)
-    except EOFError:
-        answer = ""
-    if answer.strip().lower() not in ("y", "yes"):
+    if _answer(question).lower() not in ("y", "yes"):
         raise MusttryError("not confirmed, so nothing was saved")
+
+
+def _answer(question: str) -> str:
+    try:
+        return input(question).strip()
+    except EOFError:
+        return ""
 
 
 def _visible(text: str) -> str:
