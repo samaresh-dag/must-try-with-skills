@@ -53,6 +53,30 @@ $$;
 
 comment on function musttry.claim_origin is 'Where a claim was made, and by which Voucher';
 
+-- One person's claim about one place, read again or posted again, is still the same claim (D91).
+-- Two different areas are two branches. An approved claim that gave no area is about its Spot's.
+create function musttry.spots_backed_by_claim(chosen_candidate uuid) returns setof uuid
+language sql stable
+set search_path = ''
+as $$
+    select distinct approved.spot_id
+    from musttry.candidates chosen
+        cross join musttry.claim_origin(chosen.candidate_id) mine
+        join musttry.candidates approved on approved.state = 'approved'
+        cross join musttry.claim_origin(approved.candidate_id) theirs
+        join musttry.spots s on s.spot_id = approved.spot_id
+    where chosen.candidate_id = chosen_candidate
+        and theirs.source_type = mine.source_type and theirs.source_id = mine.source_id
+        and theirs.voucher_id = mine.voucher_id
+        and musttry.plain_name(approved.place) = musttry.plain_name(chosen.place)
+        and (chosen.area is null or coalesce(approved.area, s.area) is null
+            or musttry.plain_name(coalesce(approved.area, s.area))
+                = musttry.plain_name(chosen.area))
+$$;
+
+comment on function musttry.spots_backed_by_claim is
+    'Spots that already count this person''s claim about this place, from any reading of it';
+
 create function musttry.add_dishes(
     chosen_spot uuid, chosen_candidate uuid, added_dishes text[], by_run uuid
 ) returns void
@@ -79,7 +103,8 @@ begin
 end;
 $$;
 
--- As before, except that it also knows claims which were matched without adding a Vouch.
+-- As before, except that the steps it shares with approve_match are functions of their own, and
+-- that it also refuses a claim that was matched to a Spot without adding a Vouch.
 create or replace function musttry.approve_new(
     chosen_candidate uuid, latitude float8, longitude float8, added_dishes text[], by_run uuid
 ) returns boolean
@@ -108,18 +133,9 @@ begin
     end if;
 
     select * into strict source from musttry.claim_origin(chosen_candidate);
-    -- One person's claim about one place, read again or posted again, is still one Vouch (D91).
     -- Approvals of the same person's claims take turns, so neither misses the other.
     perform from musttry.vouchers w where w.voucher_id = source.voucher_id for no key update;
-    if exists (
-        select from musttry.candidates c, musttry.claim_origin(c.candidate_id) o
-        where c.state = 'approved'
-            and o.source_type = source.source_type and o.source_id = source.source_id
-            and o.voucher_id = source.voucher_id
-            and musttry.plain_name(c.place) = musttry.plain_name(current.place)
-            and (c.area is null or current.area is null
-                or musttry.plain_name(c.area) = musttry.plain_name(current.area))
-    ) then
+    if exists (select from musttry.spots_backed_by_claim(chosen_candidate)) then
         raise exception 'this person''s claim about this place already backs a Spot';
     end if;
 
@@ -139,6 +155,10 @@ begin
     return true;
 end;
 $$;
+
+comment on function musttry.approve_new is
+    'The owner puts a waiting Candidate live as a new Spot. False means it was approved before, '
+    'as a new Spot or as a match';
 
 create function musttry.approve_match(
     chosen_candidate uuid, chosen_spot uuid, added_dishes text[], by_run uuid
@@ -166,6 +186,11 @@ begin
     perform from musttry.spots s where s.spot_id = chosen_spot for no key update;
     if not found then
         raise exception 'no Spot has that ID';
+    end if;
+    if exists (select from musttry.spots_backed_by_claim(chosen_candidate))
+        and chosen_spot not in (select musttry.spots_backed_by_claim(chosen_candidate))
+    then
+        raise exception 'this person''s claim about this place already backs another Spot';
     end if;
 
     perform musttry.add_dishes(chosen_spot, chosen_candidate, added_dishes, by_run);

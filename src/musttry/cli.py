@@ -322,6 +322,8 @@ def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         spot = None
         if candidate.waiting:  # otherwise there is nothing to confirm, only to explain
             _show_candidate(candidate)
+            if candidate.stance != "vouch":
+                print(f"Claude read this as {candidate.stance}. Approving it counts it as a Vouch.")
             if added:
                 print(f"You add: {_one_line(', '.join(added))}")
             if pin is None:

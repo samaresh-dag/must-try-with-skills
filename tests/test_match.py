@@ -81,6 +81,8 @@ def test_a_confirmed_match_adds_the_vouch_to_the_live_spot(claims, review, query
         ("Asha Tifins", "12.9678,77.7169", True),  # 189 m, and misspelt
         ("Asha Tiffins", "12.9680,77.7169", False),  # 211 m
         ("Asha Tiffins", FAR, False),
+        ("Ravi Tiffins", PIN, True),  # scores 0.50, so the owner has to say no
+        ("Asian Tiffin House", PIN, False),  # 0.35
         ("Malli Mane", PIN, False),  # next door, another name
     ],
 )
@@ -321,3 +323,89 @@ def test_an_approved_candidate_cannot_move_to_another_spot(claims, review, datab
             "select musttry.approve_match(%s, %s, '{}', run_id) from musttry.pipeline_runs limit 1",
             (here, other_spot),
         )
+
+
+def test_a_match_with_no_area_does_not_block_another_branch(claims, review, query):
+    """Once matched, the claim is about that Spot's area, not about every branch."""
+    here, unknown, there = claims(claim(), claim(area=None), claim(area="Kadugodi"))
+    review(here)
+    review(unknown, PIN, MATCH)
+    review(there, FAR)
+
+    assert query("select area from musttry.spots order by created_at") == [
+        ("Brookefield",),
+        ("Kadugodi",),
+    ]
+
+
+def test_one_claim_cannot_back_two_spots(claims, musttry, review, answer_again, query):
+    [first] = claims(claim())
+    review(first)
+    reread = answer_again(claim(dishes=["Vada"]))
+    [neighbour] = claims(claim(area="Varthur"), source=OTHER_LINK)
+    review(neighbour, NEARBY, NEW)
+    refused = musttry("review", reread, "--pin", NEARBY, answer=MATCH)  # 1 is the neighbour
+
+    assert refused.returncode == 1
+    assert "already backs another Spot" in refused.stderr
+    assert query(VOUCHERS) == [(2, 2)]
+    review(reread, PIN, MATCH)  # 1 is now the Spot it does back
+    assert query(VOUCHERS) == [(2, 2)]
+
+
+def test_a_claim_about_an_unknown_branch_can_join_either_one(claims, review, query):
+    here, there, unknown = claims(claim(), claim(area="Kadugodi"), claim(area=None))
+    review(here)
+    review(there, FAR)
+    review(unknown, FAR, MATCH)
+
+    assert query(
+        "select s.area from musttry.spots s join musttry.candidates c using (spot_id)"
+        " where candidate_id::text = %s",
+        unknown,
+    ) == [("Kadugodi",)]
+
+
+def test_repeating_a_match_in_the_database_changes_nothing(claims, review, database_url, query):
+    """The command never gets this far, but the later web page calls the same function."""
+    [first] = claims(claim())
+    [second] = claims(claim(), source=OTHER_LINK)
+    review(first)
+    with psycopg.connect(database_url) as conn:
+        changed = [
+            conn.execute(
+                "select musttry.approve_match(%s, spot_id, '{}', run_id) from musttry.spots",
+                (second,),
+            ).fetchone()
+            for _ in "ab"
+        ]
+
+    assert changed == [(True,), (False,)]
+    assert query(EVERYTHING) == [(1, 1, 2, 2)]
+
+
+def test_a_match_and_a_new_spot_for_one_person_take_turns(claims, review, database_url):
+    """Otherwise neither would see that the other already uses the same claim."""
+    [first] = claims(claim(), source=OTHER_LINK)
+    [matched] = claims(claim())
+    [edited] = claims(claim(), claim(place="Malli Mane"))[:1]  # the same page, saved again
+    review(first)
+    with psycopg.connect(database_url) as one, psycopg.connect(database_url) as two:
+        one.execute(
+            "select musttry.approve_match(%s, spot_id, '{}', run_id) from musttry.spots", (matched,)
+        )
+        two.execute("set lock_timeout = '300ms'")
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            two.execute(
+                "select musttry.approve_new(%s, 12.9986, 77.7610, '{}', run_id)"
+                " from musttry.pipeline_runs limit 1",
+                (edited,),
+            )
+
+
+@pytest.mark.parametrize("stance", ["criticism", "neutral"])
+def test_the_owner_is_told_when_a_claim_was_not_read_as_a_vouch(musttry, candidate, stance):
+    candidate_id = candidate(stance=stance, unsure=True, unsure_reason="It may be a joke")
+    result = musttry("review", candidate_id, "--pin", PIN, answer="n\n")
+
+    assert f"Claude read this as {stance}. Approving it counts it as a Vouch." in result.stdout

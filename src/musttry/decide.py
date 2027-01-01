@@ -102,7 +102,7 @@ def approve_new(
     pin: Pin | None,
     added_dishes: list[str],
 ) -> bool:
-    """Put a waiting Candidate live as a new Spot. Returns False if it already is one.
+    """Put a waiting Candidate live as a new Spot. Returns False if it was approved before.
 
     Only a Candidate that isn't waiting can come without a pin.
     """
