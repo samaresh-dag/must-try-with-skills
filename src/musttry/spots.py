@@ -7,7 +7,7 @@ from uuid import UUID
 import psycopg
 from psycopg.rows import class_row
 
-from musttry.decide import call_function, find_by_id
+from musttry.decide import Pin, call_function, find_by_id
 from musttry.errors import MusttryError
 
 FAME_LABELS = ("famous", "hidden_gem")
@@ -31,6 +31,8 @@ class Spot:
     name: str
     area: str | None
     landmark: str | None
+    latitude: float
+    longitude: float
     fame_label: str | None
     value_label: str | None
     closed_at: datetime | None
@@ -41,12 +43,19 @@ class Spot:
     criticisms: list[str]  # private: the quotes the owner kept as reasons to re-check
 
     @property
+    def pin(self) -> Pin:
+        return Pin(self.latitude, self.longitude)
+
+    @property
     def labels(self) -> Labels:
         return Labels(self.fame_label, self.value_label)
 
 
 SPOTS = """
-    select s.spot_id, s.name, s.area, s.landmark, s.fame_label, s.value_label, s.closed_at,
+    select s.spot_id, s.name, s.area, s.landmark,
+        extensions.st_y(s.pin::extensions.geometry) as latitude,
+        extensions.st_x(s.pin::extensions.geometry) as longitude,
+        s.fame_label, s.value_label, s.closed_at,
         array(select d.dish from musttry.spot_dishes d where d.spot_id = s.spot_id
             order by d.dish) as dishes,
         s.price_inr, s.price_kind,
@@ -108,6 +117,35 @@ def set_labels(conn: psycopg.Connection, run_id: UUID, spot: Spot, labels: Label
         spot.value_label,
         labels.fame,
         labels.value,
+        run_id,
+    )
+
+
+def metres_between(conn: psycopg.Connection, one: Pin, other: Pin) -> float:
+    [metres] = conn.execute(
+        """
+        select extensions.st_distance(
+            extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography,
+            extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography)
+        """,
+        (one.longitude, one.latitude, other.longitude, other.latitude),
+    ).fetchone()
+    return metres
+
+
+def move_pin(conn: psycopg.Connection, run_id: UUID, spot: Spot, pin: Pin) -> bool:
+    """Correct where a live Spot is. Returns False if its pin is already there.
+
+    Refused if its pin is no longer the one the owner was shown.
+    """
+    return call_function(
+        conn,
+        "select musttry.move_pin(%s, %s, %s, %s, %s, %s)",
+        spot.spot_id,
+        spot.latitude,
+        spot.longitude,
+        pin.latitude,
+        pin.longitude,
         run_id,
     )
 

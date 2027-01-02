@@ -274,6 +274,7 @@ Only these database functions, which also decide Candidates. The command line an
 | `reject_candidate` (built in module 3, D42) | Closes a waiting Candidate for good, with one of the owner's reasons (D93) |
 | `set_labels` | Gives a live Spot exactly these Labels, if it still has the ones the owner was shown; NULL is unknown (D114) |
 | `flag_recheck` | Keeps a waiting Candidate privately as Criticism of a live Spot (D116) |
+| `move_pin` | Corrects where a live Spot is, if its pin is still the one the owner was shown (D121) |
 | `close_spot` | Takes a Spot off the map for good, and keeps its history (D117) |
 | `set_photo` (5b) | Adds, replaces or removes a Spot's photo |
 

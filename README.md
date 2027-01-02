@@ -60,13 +60,14 @@ uv run --env-file .env musttry reject 1a2b3c4d not_must_try
 | `closed_down` | The place has closed |
 | `not_a_spot` | It is Criticism, and not of a live Spot |
 
-**Look after the live Spots.** `musttry spots` lists them with their IDs, Labels and any Criticism you kept. The other three commands show what will change and ask first:
+**Look after the live Spots.** `musttry spots` lists them with their IDs, Labels and any Criticism you kept. The other four commands show what will change and ask first:
 
 ```sh
 uv run --env-file .env musttry spots
 uv run --env-file .env musttry label 5e6f7a8b hidden_gem best_value
 uv run --env-file .env musttry label 5e6f7a8b --remove best_value
 uv run --env-file .env musttry recheck 1a2b3c4d
+uv run --env-file .env musttry move-pin 5e6f7a8b 12.9661,77.7169
 uv run --env-file .env musttry close 5e6f7a8b
 ```
 
@@ -74,6 +75,7 @@ uv run --env-file .env musttry close 5e6f7a8b
 |---|---|
 | `label` | Sets `famous` or `hidden_gem`, and `best_value` or `pricey`. Each replaces its opposite. A Label you never set stays unknown |
 | `recheck` | Keeps a waiting Criticism privately against a live Spot. It takes the Candidate's ID from `musttry status`, where it is marked `(criticism)` |
+| `move-pin` | Corrects where the Spot is. It shows both pins and how far apart they are. The old one stays in the history |
 | `close` | Takes the Spot off the map for good. Its history stays |
 
 Criticism waits for you only when a live Spot has a similar name. Any other is rejected as `not_a_vouch`. The name limit is the one under `[match]` that `review` uses too.

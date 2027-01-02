@@ -48,7 +48,16 @@ from musttry.score import (
     save_score,
     score_runs,
 )
-from musttry.spots import Spot, change_labels, close_spot, find_spot, live_spots, set_labels
+from musttry.spots import (
+    Spot,
+    change_labels,
+    close_spot,
+    find_spot,
+    live_spots,
+    metres_between,
+    move_pin,
+    set_labels,
+)
 
 FAILED = 1
 STOPPED = 130  # what shells report after Ctrl-C
@@ -156,6 +165,11 @@ def _parse_args() -> argparse.Namespace:
         help="make it unknown again; repeat it for more",
     )
     label.set_defaults(run=_label)
+
+    move = commands.add_parser("move-pin", help="correct where a live Spot is")
+    move.add_argument("spot", metavar="ID", help="its ID, as shown by `musttry spots`")
+    move.add_argument("pin", metavar="LAT,LON", help="the right place, such as 12.9661,77.7169")
+    move.set_defaults(run=_move_pin)
 
     close = commands.add_parser("close", help="take a live Spot off the map, for good")
     close.add_argument("spot", metavar="ID", help="its ID, as shown by `musttry spots`")
@@ -535,6 +549,21 @@ def _label(conn: psycopg.Connection, args: argparse.Namespace) -> None:
         changed = set_labels(conn, run_id, spot, labels)
         counts.update(labelled=int(changed), duplicate=int(not changed))
     print("Saved the Labels." if changed else "The Labels are already so. Nothing changed.")
+
+
+def _move_pin(conn: psycopg.Connection, args: argparse.Namespace) -> None:
+    with logged_run(conn, "move-pin") as (run_id, counts):
+        pin = parse_pin(args.pin)
+        spot = find_spot(conn, args.spot)
+        if spot.closed_at is None and pin != spot.pin:  # otherwise there is nothing to confirm
+            print(f"Spot: {_one_line(_where(spot.name, spot.area))}")
+            print(f"Landmark: {_one_line(_value(spot.landmark))}")
+            print(f"Old pin: {spot.pin.map_link}")
+            print(f"New pin: {pin.map_link}")
+            _ask(f"Move it {metres_between(conn, spot.pin, pin):,.0f} m? [y/N] ")
+        moved = move_pin(conn, run_id, spot, pin)
+        counts.update(moved=int(moved), duplicate=int(not moved))
+    print("Moved the pin." if moved else "The pin is already there. Nothing changed.")
 
 
 def _close(conn: psycopg.Connection, args: argparse.Namespace) -> None:
