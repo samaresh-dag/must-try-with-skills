@@ -132,9 +132,9 @@ When the newer version finds a claim the owner already decided (D91):
 | Missing | Stored | Shown |
 |---|---|---|
 | Price | NULL | "price unknown" |
-| Landmark | NULL | To the owner: "unknown". The public card is settled in Module 5 |
-| Label | NULL | No Label |
-| Date of the Vouch | NULL | "date unknown", never today's date |
+| Landmark | NULL | To the owner: "unknown". The public card leaves landmarks out (D123) |
+| Both Labels | NULL | "Label unknown". If one is known, only that one is shown |
+| Date of the last Vouch | NULL | "date of last Vouch unknown", never today's date (D125) |
 | Who said it | One unnamed Voucher per source | Counted as 1 per source (D35) |
 
 ### Mixed or unclear opinions (D39, D40)
@@ -278,6 +278,16 @@ Only these database functions, which also decide Candidates. The command line an
 | `close_spot` | Takes a Spot off the map for good, and keeps its history (D117) |
 | `set_photo` (5b) | Adds, replaces or removes a Spot's photo |
 
+### What a visitor can reach
+
+```
+phone ──► GitHub Pages: the page, no data
+  └─────► Supabase web API ──► public.nearest_spots() ──► live_spots ──► 5 cards
+                         └──► anything else: refused
+```
+
+`nearest_spots` runs with its owner's rights, because a visitor can't read the private tables. It is the only function of ours that `anon` may call, and a test tries every table and function (D123, D124). The key in the page is meant to be public: it opens nothing more of ours than this.
+
 ## 7. Finding the pin
 
 | Stage | Where proposals come from |
@@ -335,7 +345,7 @@ pin chosen ──► similar name within 200 m? ──no──► "new Spot?" �
 ## 8. The app
 
 - One page: a map of all live Spots, and the **5 nearest with distances**, however far (D25).
-- If location access is refused, the map opens on Whitefield and the user can tap a starting point.
+- If location access is refused, the list is measured from Whitefield and says so (D126). The map (#15) opens there too, and lets the user tap a starting point.
 - Each card shows dishes, Labels, price, number of Vouchers, kinds of source, and the age of the last Vouch.
 - "Open in Google Maps" gives directions.
 - The map always shows "OpenFreeMap © OpenMapTiles Data from OpenStreetMap".
@@ -360,6 +370,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Real names in our data | Claude finds them, code swaps them, and the owner confirms the list before saving (D20, D63). A missed name is still possible |
 | Guessing a name from its scrambled ID | The hash uses a secret key kept outside the repo |
 | Someone reading raw notes | Tables are in a private schema; the public can call only listed functions (D31) |
+| The visitor's location | Sent to our database only to measure the distances. We save it nowhere, and it isn't in the web address |
 | A photo giving away where or when it was taken | Hidden file data is removed before upload; only photo files are public |
 | Nominatim learns which places we look up | Only the place, area and city are sent, with the app's name and the repo link (D103). The area is also asked about by itself (D122) |
 | Claude sees the real names while finding them | Never stored in our database; the Claude Code session log on the laptop does hold them (D63) |
@@ -387,7 +398,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Where | Packages |
 |---|---|
 | Python | `psycopg` (database), `httpx` (web calls), `pydantic` (format checks); `pytest` and `ruff` for development; managed by `uv` |
-| Web | `maplibre-gl`, `vite`, `typescript` |
+| Web | `maplibre-gl` (from #15), `vite`, `typescript`; tests use Node's own runner (D127) |
 | Tools | Supabase CLI (applies the SQL migrations), Docker (local test database) |
 
 ## 11. Observability
@@ -430,6 +441,7 @@ Volumes marked * are estimates, not measurements.
 | The public Nominatim server | Regular lookups for many users, which its policy discourages | The Phone Book, a paid provider or our own Nominatim |
 | Overpass for the Phone Book | Several cities | Regional OSM extract files, read as a stream |
 | `status` working out differences in Python (D94) | Thousands of notes with a decision | Only notes re-read since the last look, or a saved table |
+| `nearest_spots` measuring every live Spot | Thousands of Spots | An index on the pin, and a nearest-neighbour search |
 | 500 MB database | About 50,000 notes, at 10 KB each with everything derived from them | Raw notes in object storage; paid database |
 
 **Said openly:** v1 proves correctness, lineage and safe replays. It doesn't prove scale (D5).
@@ -444,9 +456,10 @@ Volumes marked * are estimates, not measurements.
 | Compressed size: MapLibre 6.23.1 about 426 KB (script, worker and CSS); Leaflet's script 43 KB | Measured from unpkg with `gzip` |
 | Kadugodi's eastern end is 77.7758; Bengaluru's is 77.7841, and its northern end 13.1426 (checked 2026-12-31) | OpenStreetMap boundaries, through Overpass |
 | Nominatim: at most 1 request a second, results cached, the app named, no bulk use (checked 2026-12-31) | [Usage policy](https://operations.osmfoundation.org/policies/nominatim/); section 7 |
+| GitHub Pages, checked 2027-01-02: a site up to 1 GB, about 100 GB of traffic a month and 10 minutes per deployment; not for running an online business | [GitHub docs](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) |
+| GitHub Actions, checked 2027-01-02: standard runners are free for public repos; 20 jobs at once and 6 hours per job on the Free plan. Artifacts share 500 MB of storage | [Billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions), [limits](https://docs.github.com/en/actions/reference/limits) |
 | Schedules in public repos stop after 60 days without activity | [GitHub docs](https://docs.github.com/actions/managing-workflow-runs/disabling-and-enabling-a-workflow) |
 
 | Still to check | When |
 |---|---|
-| GitHub Actions and Pages free limits for public repos | Modules 1 and 5a |
 | Google's rules on showing OSM pins | Only if v2 switches maps |

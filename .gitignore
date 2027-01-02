@@ -45,3 +45,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
+
+# Web page
+node_modules/
+web/dist/

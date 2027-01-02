@@ -98,6 +98,19 @@ uv run pytest              # each test gets its own empty database
 uv run ruff check src tests evals
 ```
 
+## The web page
+
+`web/` is the public page: the 5 nearest Spots. You need [Node](https://nodejs.org) 24 or newer.
+
+```sh
+cd web
+npm ci
+npm run dev                # reads the hosted database
+npm test && npm run build
+```
+
+It reads Spots through one database function, `nearest_spots`. To use another database, set `VITE_DATABASE_URL` and `VITE_PUBLISHABLE_KEY`. A push to `main` puts the page live on GitHub Pages once CI passes. Apply new migrations to the hosted database first.
+
 ## Agent skills
 
 `.agents/skills/` holds the engineering skills from [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, see `.agents/skills/LICENSE`). `.claude/skills/` links to them for Claude Code. `skills-lock.json` pins each skill to an upstream commit.

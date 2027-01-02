@@ -1,0 +1,44 @@
+/* Plain on purpose: the visual design is module 5b (D37). */
+:root {
+  color-scheme: light dark;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+body {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+#spots {
+  padding: 0;
+  list-style: none;
+}
+
+#spots li {
+  padding: 1rem 0;
+  border-top: 1px solid;
+  overflow-wrap: anywhere;
+}
+
+h2,
+#spots p {
+  margin: 0;
+}
+
+.dishes {
+  font-weight: bold;
+}
+
+/* Big enough to tap with a thumb. */
+#spots a,
+button {
+  display: inline-block;
+  min-height: 2.75rem;
+  font: inherit;
+  line-height: 2.75rem;
+}
+
+[hidden] {
+  display: none !important;
+}

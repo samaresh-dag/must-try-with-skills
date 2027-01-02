@@ -33,6 +33,19 @@ if conninfo_to_dict(SERVER_URL).get("host") not in {"127.0.0.1", "localhost"}:
     raise pytest.UsageError("MUSTTRY_TEST_DATABASE_URL must point at this machine")
 
 
+# What Supabase does in every project: anything made in the public schema is open to everyone.
+# Without this, a test could say "private" about something that is public on the hosted database.
+OPEN_BY_DEFAULT = """
+    alter default privileges in schema public
+        grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public
+        grant all on functions to anon, authenticated, service_role;
+    alter default privileges in schema public
+        grant all on sequences to anon, authenticated, service_role;
+    grant usage on schema public to anon, authenticated, service_role;
+"""
+
+
 def _create_database(name: str, template: str = "template1") -> str:
     with psycopg.connect(SERVER_URL, autocommit=True) as conn:
         conn.execute(
@@ -53,6 +66,8 @@ def template_database():
     name = f"musttry_template_{uuid.uuid4().hex[:8]}"
     url = _create_database(name)
     try:
+        with psycopg.connect(url) as conn:
+            conn.execute(OPEN_BY_DEFAULT)
         for migration in MIGRATIONS:
             with psycopg.connect(url) as conn:
                 conn.execute(migration.read_text())
@@ -289,14 +304,15 @@ def claims(musttry, note, query, passed_version, tmp_path):
     """Save a note with these claims, and return their Candidates' IDs in order."""
     passed_version(VERSION)
 
-    def save(*items, source=LINK, people=()):
+    def save(*items, source=LINK, people=(), posted_on=None):
         quotes = [f"{item['person'] or 'someone'}: {item['evidence']}" for item in items]
         names = {f"PERSON_{n}": name for n, name in enumerate(people, start=1)}
         text = f"Notes from {source}\n" + "\n".join(quotes)
         for stand_in, name in names.items():
             text = text.replace(stand_in, name)
         listed = ["--people", ",".join(people)] if people else []
-        saved = musttry("ingest", note(text), "--source", source, *listed)
+        dated = ["--posted-on", posted_on] if posted_on else []
+        saved = musttry("ingest", note(text), "--source", source, *listed, *dated)
         assert saved.returncode == 0, saved.stderr
         [(note_id,)] = query(
             "select raw_note_id::text from musttry.raw_notes order by ingested_at desc limit 1"
