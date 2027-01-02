@@ -95,6 +95,7 @@ The first command starts one Claude Code session per note, 3 times over, on your
 
 ```sh
 uv run pytest              # each test gets its own empty database
+uv run pytest --part 2/4   # a quarter of the tests; CI runs the 4 parts side by side
 uv run ruff check src tests evals
 ```
 

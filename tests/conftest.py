@@ -46,6 +46,20 @@ OPEN_BY_DEFAULT = """
 """
 
 
+def pytest_addoption(parser):
+    parser.addoption("--part", default="1/1", help="run one part of the tests, such as 2/4")
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    """Deal the tests out like cards, so every test is in exactly one part."""
+    typed = config.getoption("--part")
+    part, _, parts = typed.partition("/")
+    if not (part.isdecimal() and parts.isdecimal() and 1 <= int(part) <= int(parts)):
+        raise pytest.UsageError(f"--part is like 2/4, not {typed!r}")
+    items[:] = items[int(part) - 1 :: int(parts)]
+
+
 def _create_database(name: str, template: str = "template1") -> str:
     with psycopg.connect(SERVER_URL, autocommit=True) as conn:
         conn.execute(
