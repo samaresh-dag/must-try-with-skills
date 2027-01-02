@@ -22,6 +22,7 @@ class Found:
     waiting: bool
     place: str | None
     area: str | None
+    landmark: str | None
     stance: str
     dishes: list[str]
     price_inr: Decimal | None
@@ -59,7 +60,7 @@ def find_candidate(conn: psycopg.Connection, typed_id: str) -> Found:
         Found,
         """
         select candidate_id, state in ('pending', 'needs_dish') as waiting, place, area,
-            stance, dishes, price_inr, price_kind, unsure_reason, evidence, source_id,
+            landmark, stance, dishes, price_inr, price_kind, unsure_reason, evidence, source_id,
             spot_id
         from musttry.candidates join musttry.extractions using (extraction_id)
             join musttry.raw_notes using (raw_note_id)
@@ -138,6 +139,7 @@ class SimilarSpot:
     spot_id: UUID
     name: str
     area: str | None
+    landmark: str | None
     latitude: float
     longitude: float
     metres: float | None  # NULL means it wasn't compared with a pin

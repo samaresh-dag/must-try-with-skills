@@ -2,6 +2,8 @@
 
 import json
 
+from musttry.load import BEFORE_LANDMARKS
+
 LINK = "https://blog.example/tiffins"
 OTHER_LINK = "https://food.example/dosas"
 PIN = "12.9661,77.7169"
@@ -34,9 +36,11 @@ def only_a_vouch_has_strength(changes):
 
 def write_answer(folder, note_id, **changes):
     """Write an answer file for a saved note, with any part changed."""
-    answer = {"raw_note_id": note_id, "extractor_version": VERSION, "items": [CLAIM]}
+    answer = {"raw_note_id": note_id, "extractor_version": VERSION, "items": [CLAIM]} | changes
+    if answer["extractor_version"] not in BEFORE_LANDMARKS:
+        answer["items"] = [{"landmark": None} | item for item in answer["items"]]
     path = folder / f"{note_id}.json"
-    path.write_text(json.dumps(answer | changes))
+    path.write_text(json.dumps(answer))
     return path
 
 

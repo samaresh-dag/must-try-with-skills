@@ -68,13 +68,13 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 ```json
 {
   "raw_note_id": "7f3a…",
-  "extractor_version": "claude-opus-5-6@skill-v2",
+  "extractor_version": "claude-opus-5-6@skill-v3",
   "items": [
-    {"person": "PERSON_1", "place": "Asha Tiffins", "area": "Brookefield",
+    {"person": "PERSON_1", "place": "Asha Tiffins", "area": "Brookefield", "landmark": null,
      "stance": "vouch", "strength": "strong", "dishes": ["pudi dosa"], "price_inr": 60, "price_kind": "dish",
      "unsure": false, "unsure_reason": null,
      "evidence": "pudi dosa ₹60, worth the walk"},
-    {"person": "PERSON_2", "place": "Asha Tiffins", "area": "Brookefield",
+    {"person": "PERSON_2", "place": "Asha Tiffins", "area": "Brookefield", "landmark": null,
      "stance": "vouch", "strength": "strong", "dishes": ["pudi dosa"], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
      "evidence": "agreed, that pudi dosa!"}
@@ -82,7 +82,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 }
 ```
 
-`stance` is `vouch`, `criticism` or `neutral`. A Vouch also has a `strength`, `strong` or `weak` (D85). `price_kind` is `dish`, `per_person` or `for_two` (D67). The owner runs `musttry load`, confirms the model, and the answer is saved as one row (D66).
+`stance` is `vouch`, `criticism` or `neutral`. A Vouch also has a `strength`, `strong` or `weak` (D85). `price_kind` is `dish`, `per_person` or `for_two` (D67). `landmark` says how to find a small place, such as "opposite the post office" (D118). The owner runs `musttry load`, confirms the model, and the answer is saved as one row (D66).
 
 **3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
@@ -132,6 +132,7 @@ When the newer version finds a claim the owner already decided (D91):
 | Missing | Stored | Shown |
 |---|---|---|
 | Price | NULL | "price unknown" |
+| Landmark | NULL | To the owner: "unknown". The public card is settled in Module 5 |
 | Label | NULL | No Label |
 | Date of the Vouch | NULL | "date unknown", never today's date |
 | Who said it | One unnamed Voucher per source | Counted as 1 per source (D35) |

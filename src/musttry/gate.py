@@ -10,6 +10,7 @@ from psycopg.rows import class_row
 
 from musttry.decide import similar_spots
 from musttry.load import Answer, Claim
+from musttry.people import STAND_IN
 from musttry.replay import Reading, earlier_decisions
 from musttry.settings import settings
 
@@ -58,8 +59,9 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
             """
             insert into musttry.candidates
                 (extraction_id, item_number, state, reject_reason, stand_in, place, area, stance,
-                 strength, dishes, price_inr, price_kind, unsure_reason, evidence, run_id)
-            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 strength, dishes, price_inr, price_kind, unsure_reason, evidence, landmark,
+                 run_id)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             on conflict on constraint one_candidate_per_claim do nothing
             returning candidate_id
             """,
@@ -78,6 +80,7 @@ def make_candidates(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> C
                 claim.price_kind,
                 claim.unsure_reason,
                 claim.evidence,
+                claim.landmark,
                 run_id,
             ),
         ).fetchone()
@@ -161,6 +164,13 @@ def check_claim(
             claim.strength,
             "strong",
             "praise_too_weak",
+        ),
+        Check(  # a Spot is public, and a person's home isn't a landmark
+            "landmark_names_nobody",
+            "skipped" if claim.landmark is None else _outcome(not STAND_IN.search(claim.landmark)),
+            claim.landmark,
+            "no person's stand-in",
+            "landmark_names_a_person",
         ),
     ]
 

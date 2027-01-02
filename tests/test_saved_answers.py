@@ -39,6 +39,11 @@ EXPECTED = {
         ("PERSON_8", "Grill Adda", "vouch", "weak"),
         ("PERSON_9", "Zaiqa House", "vouch", "strong"),
     },
+    "09-landmarks": {
+        ("PERSON_2", "Ramu Bonda Stall", "vouch", "strong"),
+        ("PERSON_3", "Ramu Bonda Stall", "vouch", "strong"),
+        ("PERSON_3", "Uma Canteen", "vouch", "strong"),
+    },
 }
 NOTES = sorted(path.stem for path in (EVAL / "notes").glob("*.txt"))
 
@@ -101,6 +106,21 @@ def test_unclear_claims_are_marked_unsure_with_a_reason(name):
 
     assert claims
     assert all(claim["unsure"] and claim["unsure_reason"] for claim in claims)
+
+
+def test_a_landmark_belongs_to_the_place_and_is_never_a_home():
+    landmarks = {(c["person"], c["place"]): c["landmark"] for c in saved_items("09-landmarks")}
+
+    assert "bank ATM" in landmarks["PERSON_2", "Ramu Bonda Stall"]
+    assert "bank ATM" in landmarks["PERSON_3", "Ramu Bonda Stall"]
+    assert landmarks["PERSON_3", "Uma Canteen"] is None  # the note only says whose house it is near
+
+
+@pytest.mark.parametrize("name", ["06-branches", "09-landmarks"])
+def test_the_area_is_not_lost_to_the_landmark(name):
+    areas = {claim["area"] for claim in saved_items(name)}
+
+    assert areas == ({"Hoodi"} if name == "09-landmarks" else {"ITPL", "Whitefield main road"})
 
 
 def test_a_price_belongs_only_to_the_person_who_said_it():

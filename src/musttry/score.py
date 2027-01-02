@@ -248,7 +248,7 @@ def score_runs(test_set: TestSet, folders: list[Path]) -> Score:
     ]
     # Sorted, so that naming the same three runs in another order is the same score.
     answers = sorted(
-        _hash({str(note_id): answer.model_dump(mode="json") for note_id, answer in run.items()})
+        _hash({str(note_id): answer.as_written() for note_id, answer in run.items()})
         for run in runs
     )
     # Each claim quotes the note and explains its doubts in Claude's own words, so three real
@@ -264,7 +264,7 @@ def score_runs(test_set: TestSet, folders: list[Path]) -> Score:
         test_set_hash=test_set.test_set_hash,
         answers_hash=_hash(answers),
         answers_by_note={
-            _hash(text): _hash(sorted(_hash(run[note_id].model_dump(mode="json")) for run in runs))
+            _hash(text): _hash(sorted(_hash(run[note_id].as_written()) for run in runs))
             for note_id, text in test_set.texts.items()
         },
     )

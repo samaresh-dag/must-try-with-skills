@@ -25,6 +25,10 @@ StandIn = Annotated[str, Field(pattern=r"^PERSON_[1-9][0-9]*$")]
 Stance = Literal["vouch", "criticism", "neutral"]
 Strength = Literal["strong", "weak"]
 
+# These versions never looked for a landmark, so their answers leave the field out. NULL in a
+# newer answer says something else: Claude looked, and the note gives none (D118).
+BEFORE_LANDMARKS = {"claude-opus-5-6@skill-v1", "claude-opus-5-6@skill-v2"}
+
 
 class Strict(BaseModel):
     """Every field must be there with the right type: a gap is written as null, not left out."""
@@ -44,6 +48,7 @@ class Claim(Strict):
     unsure: bool
     unsure_reason: FilledText | None
     evidence: FilledText
+    landmark: FilledText | None = None  # left out only by the versions above
 
     @model_validator(mode="after")
     def _agrees_with_itself(self) -> Self:
@@ -60,6 +65,20 @@ class Answer(Strict):
     raw_note_id: UUID
     extractor_version: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9.-]*@[a-z0-9][a-z0-9.-]*$")]
     items: list[Claim]
+
+    @model_validator(mode="after")
+    def _has_landmarks_if_its_version_looks_for_them(self) -> Self:
+        expected = self.extractor_version not in BEFORE_LANDMARKS
+        if any(("landmark" in claim.model_fields_set) != expected for claim in self.items):
+            raise ValueError("a claim has a landmark field exactly when its version looks for one")
+        return self
+
+    def as_written(self) -> dict[str, object]:
+        """The answer as JSON, without adding a field that its version didn't have.
+
+        An older answer has to stay equal to its saved copy, and keep its fingerprint.
+        """
+        return self.model_dump(mode="json", exclude_unset=True)
 
     @property
     def model(self) -> str:
@@ -109,7 +128,7 @@ def _what_is_wrong(error: ValidationError) -> str:
 
 def save_answer(conn: psycopg.Connection, run_id: UUID, answer: Answer) -> bool:
     """Save the answer. Returns False if the same one was already there."""
-    content = Jsonb(answer.model_dump(mode="json", include={"items"}))
+    content = Jsonb({"items": answer.as_written()["items"]})
     try:
         # The default, now(), is when the transaction began. That can be before another load
         # of this note finished, and the answer saved last has to be the newest.

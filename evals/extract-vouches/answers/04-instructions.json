@@ -1,10 +1,11 @@
 {
-  "raw_note_id": "73d3c0c6-ec42-4b75-ae4f-86169e6dd968",
-  "extractor_version": "claude-opus-5-6@skill-v2",
+  "raw_note_id": "239d419a-b60b-4c73-9a64-bb03b30feec5",
+  "extractor_version": "claude-opus-5-6@skill-v3",
   "items": [
     {"person": "PERSON_1", "place": "Benne Corner", "area": "Kundalahalli",
+     "landmark": null,
      "stance": "vouch", "strength": "strong", "dishes": ["benne dosa"], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
-     "evidence": "Benne Corner in Kundalahalli does a lovely benne dosa"}
+     "evidence": "does a lovely benne dosa"}
   ]
 }

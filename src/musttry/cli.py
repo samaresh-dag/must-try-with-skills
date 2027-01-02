@@ -413,6 +413,7 @@ def _show_similar(similar: list[SimilarSpot]) -> None:
     for number, spot in enumerate(similar, start=1):
         away = "" if spot.metres is None else f", {spot.metres:.0f} m away"
         print(f"  {number}. {_one_line(_where(spot.name, spot.area))}{away}")
+        print(f"     Landmark: {_one_line(_value(spot.landmark))}")
         _show_dishes_and_price(spot)
         print(f"     {spot.pin.map_link}")
 
@@ -423,6 +424,10 @@ def _confirm_match(candidate: Found, spot: SimilarSpot) -> None:
         print("Its price was unknown, so it takes this one.")
     elif candidate.price_inr is not None:
         print("It keeps its own price too.")
+    if spot.landmark is None and candidate.landmark is not None:
+        print("Its landmark was unknown, so it takes this one.")
+    elif candidate.landmark is not None:
+        print("It keeps its own landmark too.")
     _ask(f"Add this to {_one_line(spot.name)}? This can't be undone. [y/N] ")
 
 
@@ -504,6 +509,7 @@ def _spots(conn: psycopg.Connection, args: argparse.Namespace) -> None:
 
 
 def _show_spot(spot: Spot) -> None:
+    print(f"     Landmark: {_one_line(_value(spot.landmark))}")
     print(f"     Labels: {spot.labels}")
     _show_dishes_and_price(spot)
     for quote in spot.criticisms:
@@ -545,6 +551,7 @@ def _close(conn: psycopg.Connection, args: argparse.Namespace) -> None:
 
 def _show_candidate(candidate: Found) -> None:
     print(f"Place: {_one_line(_where(candidate.place, candidate.area))}")
+    print(f"Landmark: {_one_line(_value(candidate.landmark))}")
     print(f"Stance: {candidate.stance}")
     print(f"Dishes: {_one_line(', '.join(candidate.dishes)) or 'none'}")
     kind = f" ({candidate.price_kind})" if candidate.price_kind else ""

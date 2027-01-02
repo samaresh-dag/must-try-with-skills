@@ -1,10 +1,11 @@
 {
-  "raw_note_id": "4c8c689c-aaec-49e5-a198-fe472d2bbb75",
-  "extractor_version": "claude-opus-5-6@skill-v2",
+  "raw_note_id": "5166f7fd-b7d3-42c6-a245-8d3868767e4c",
+  "extractor_version": "claude-opus-5-6@skill-v3",
   "items": [
     {"person": null, "place": "Udaya Mess", "area": null,
+     "landmark": null,
      "stance": "vouch", "strength": "weak", "dishes": ["pongal"], "price_inr": null, "price_kind": null,
-     "unsure": true, "unsure_reason": "\"Did the job, no complaints\" is faint praise that could be read as neutral rather than a recommendation.",
+     "unsure": true, "unsure_reason": "\"Did the job, no complaints\" is faint praise that could also be read as neutral.",
      "evidence": "The pongal at Udaya Mess did the job, no complaints from me."}
   ]
 }

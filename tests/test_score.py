@@ -3,6 +3,7 @@
 All notes, labels and answers are invented, and nothing here calls Claude.
 """
 
+import hashlib
 import json
 import signal
 import subprocess
@@ -667,3 +668,21 @@ def test_the_runner_refuses_a_test_set_with_no_notes(tmp_path):
 
     assert result.returncode == 1
     assert "no notes" in result.stderr
+
+
+def test_an_older_answer_keeps_its_fingerprint(musttry, exam, query):
+    """It is the hash of the files as written, so a field added later can't change it."""
+    _, _, *folders = exam.write()
+    musttry("score", exam.folder / "test-set", *folders)
+
+    runs = [
+        {path.stem: json.loads(path.read_text()) for path in folder.glob("*.json")}
+        for folder in folders
+    ]
+    expected = fingerprint(sorted(fingerprint(run) for run in runs))
+    assert query("select answers_hash from musttry.extractor_scores") == [(expected,)]
+
+
+def fingerprint(value):
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode()).hexdigest()

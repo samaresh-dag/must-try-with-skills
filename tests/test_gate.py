@@ -219,7 +219,7 @@ def test_every_check_is_saved_even_when_the_first_one_fails(musttry, thread_answ
     assert query(CANDIDATES) == [(1, "rejected", "no_place_name")]
     assert query("select outcome, count(*) from musttry.check_results group by 1 order by 1") == [
         ("failed", 5),
-        ("skipped", 2),  # only a Vouch has praise to weigh, and nothing was decided before
+        ("skipped", 3),  # no praise to weigh, no earlier decision and no landmark
     ]
 
 

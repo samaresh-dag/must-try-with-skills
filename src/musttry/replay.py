@@ -20,7 +20,10 @@ from musttry.names import plain
 
 @dataclass(frozen=True)
 class Reading:
-    """What an answer says one person claims about one place. The quote isn't compared."""
+    """What an answer says one person claims about one place.
+
+    The quote and the landmark aren't compared: other words for them aren't a new claim (D119).
+    """
 
     person: str | None
     place: str | None

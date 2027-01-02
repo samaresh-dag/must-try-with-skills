@@ -1,18 +1,21 @@
 {
-  "raw_note_id": "49899961-9ed7-4737-b345-500fa876e15d",
-  "extractor_version": "claude-opus-5-6@skill-v2",
+  "raw_note_id": "283bf89a-1148-4bac-88d8-6839faadf3c7",
+  "extractor_version": "claude-opus-5-6@skill-v3",
   "items": [
     {"person": "PERSON_1", "place": "Lakeview Chaat", "area": "Brookefield",
+     "landmark": null,
      "stance": "vouch", "strength": "strong", "dishes": [], "price_inr": null, "price_kind": null,
-     "unsure": true, "unsure_reason": "The \"amazing\" is sarcastic about the hour-long wait, but they still go every week.",
+     "unsure": true, "unsure_reason": "The \"amazing\" is sarcastic about the long wait, but the person still goes every week.",
      "evidence": "I still go every week though"},
     {"person": null, "place": "Dum Biryani Point", "area": null,
+     "landmark": null,
      "stance": "vouch", "strength": "weak", "dishes": [], "price_inr": null, "price_kind": null,
-     "unsure": true, "unsure_reason": "This is second-hand: PERSON_2 is passing on their unnamed cousin's opinion.",
+     "unsure": true, "unsure_reason": "This is second-hand: PERSON_2 is passing on their cousin's opinion.",
      "evidence": "my cousin says Dum Biryani Point is good"},
     {"person": "PERSON_2", "place": "Dum Biryani Point", "area": null,
+     "landmark": null,
      "stance": "neutral", "strength": null, "dishes": [], "price_inr": null, "price_kind": null,
-     "unsure": true, "unsure_reason": "\"Just okay\" after a cousin's praise could be read as mild criticism.",
+     "unsure": true, "unsure_reason": "\"Just okay\" could be a lukewarm description or a mild criticism.",
      "evidence": "I found it just okay"}
   ]
 }

@@ -30,6 +30,7 @@ class Spot:
     spot_id: UUID
     name: str
     area: str | None
+    landmark: str | None
     fame_label: str | None
     value_label: str | None
     closed_at: datetime | None
@@ -45,7 +46,7 @@ class Spot:
 
 
 SPOTS = """
-    select s.spot_id, s.name, s.area, s.fame_label, s.value_label, s.closed_at,
+    select s.spot_id, s.name, s.area, s.landmark, s.fame_label, s.value_label, s.closed_at,
         array(select d.dish from musttry.spot_dishes d where d.spot_id = s.spot_id
             order by d.dish) as dishes,
         s.price_inr, s.price_kind,

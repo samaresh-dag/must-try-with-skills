@@ -1,14 +1,16 @@
 {
-  "raw_note_id": "9d072aa0-88f8-4e41-9294-ae08c814df08",
-  "extractor_version": "claude-opus-5-6@skill-v2",
+  "raw_note_id": "ea998b48-9678-402b-92ba-8e9faeb68eff",
+  "extractor_version": "claude-opus-5-6@skill-v3",
   "items": [
     {"person": null, "place": "Sagar Darshini", "area": "ITPL",
+     "landmark": null,
      "stance": "vouch", "strength": "strong", "dishes": ["masala dosa", "coffee"], "price_inr": 120, "price_kind": "per_person",
      "unsure": false, "unsure_reason": null,
-     "evidence": "The Sagar Darshini in ITPL is my go-to"},
+     "evidence": "is my go-to: crisp masala dosa, strong coffee"},
     {"person": null, "place": "Sagar Darshini", "area": "Whitefield main road",
+     "landmark": null,
      "stance": "criticism", "strength": null, "dishes": [], "price_inr": null, "price_kind": null,
      "unsure": false, "unsure_reason": null,
-     "evidence": "Don't bother with the Sagar Darshini in Whitefield main road, same menu, everything cold"}
+     "evidence": "Don't bother with the Sagar Darshini in Whitefield main road, same menu, everything cold."}
   ]
 }
