@@ -103,21 +103,31 @@ class SavedReplies:
 
     def __init__(self):
         self.requests = []
+        self.area_requests = []
         self.never_ends = False
+        self.areas = []  # what it says about an area
+        self.area_status = 200
         self.reply([])
         replies = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 url = urlsplit(self.path)
-                replies.requests.append(
+                asked = dict(parse_qsl(url.query))
+                for_area = "layer" in asked
+                (replies.area_requests if for_area else replies.requests).append(
                     {
                         "at": time.monotonic(),
                         "path": url.path,
-                        "asked": dict(parse_qsl(url.query)),
+                        "asked": asked,
                         "user_agent": self.headers["User-Agent"],
                     }
                 )
+                if for_area:
+                    self.send_response(replies.area_status)
+                    self.end_headers()
+                    self.wfile.write(json.dumps(replies.areas).encode())
+                    return
                 self.send_response(replies.status)
                 self.end_headers()
                 if not replies.never_ends:

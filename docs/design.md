@@ -86,7 +86,7 @@ Claude rereads the "after" text for missed names, and the owner confirms a short
 
 **3. Check.** `musttry load` also runs the quality gate on each item (D79). Is the quote really in the note? Does `PERSON_2` exist? Is the price sensible? Both pass, so there are 2 Candidates.
 
-**4. Approve.** `musttry review` shows the claim, its source and suggested pins as map links. The owner picks one or types another. If a live Spot nearby has a similar name, it is shown too. The owner approves the first as a **new Spot** and the second as a **match** to it.
+**4. Approve.** `musttry review` shows the claim, its source and suggested pins as map links. The owner picks one or types another, and sees how far it is from the area in the note (D122). If a live Spot nearby has a similar name, it is shown too. The owner approves the first as a **new Spot** and the second as a **match** to it.
 
 **5. Show.** The card reads: *Asha Tiffins · Pudi dosa · Best value · 2 vouchers · last vouched 3 weeks ago*.
 
@@ -224,7 +224,7 @@ erDiagram
 | `raw_notes` | 1 | Cleaned text, source, dates | Never updated or deleted |
 | `vouchers` | 1 | Scrambled ID per person per site (D52), plus one unnamed Voucher per source | No names |
 | `note_people` | 1 | `PERSON_1` → Voucher, per note | Never sent to Claude |
-| `pipeline_runs` | 1 | One row per command run; a `review` that searches for a pin adds a `locate` run (D101) | Failed runs too |
+| `pipeline_runs` | 1 | One row per command run; a `review` that searches for a pin adds a `locate` run for the place and one for its area (D101, D122) | Failed runs too |
 | `extractions` | 2 | Claude's full answer and version | One good answer per version; never updated or deleted (D64) |
 | `extractor_scores` | 2 | How each extractor version did on the labelled notes | The newest score decides whether `load` accepts the version; never updated or deleted (D69, D70) |
 | `candidates` | 3 | One row per claim: waiting, approved, rejected, flagged or superseded (D78) | A rejected row always has a reason. Never deleted, and never changed once the owner has decided (D93) |
@@ -302,7 +302,16 @@ review (no --pin) ──► asked before? ──yes──► saved answer ──
 | No personal data | Only the place, its area and the city are sent, never the quote or the person. A place holding a stand-in, or too long to be a name, isn't sent (D105) |
 | Able to switch service without a software update | `MUSTTRY_NOMINATIM_URL` |
 | Credit OpenStreetMap, under the ODbL | Shown with the suggestions; the app's map shows it too |
-| No bulk, grid or autocomplete searches | One search per Candidate, only when the owner runs `review` |
+| No bulk, grid or autocomplete searches | At most two new searches per Candidate, its place and its area, only when the owner runs `review` |
+
+**Is the pin in the right place? (D122)** The area is looked up the same way, and compared with the chosen pin:
+
+| The area's name fits | The pin is | `review` says |
+|---|---|---|
+| One place | Within 3 km | How far it is |
+| One place | Farther | CAREFUL: far from it |
+| Several places more than 3 km apart | Anywhere | CAREFUL: is it the right one? |
+| Nothing, or wasn't looked up | Anywhere | The pin wasn't compared |
 
 **The owner always chooses the final pin.** In the old S3 spike, typed area names failed for 6 of 25 places, so no source is trusted alone.
 
@@ -352,7 +361,7 @@ The goal for 5b is an Awwwards-level look that is still quick for someone hungry
 | Guessing a name from its scrambled ID | The hash uses a secret key kept outside the repo |
 | Someone reading raw notes | Tables are in a private schema; the public can call only listed functions (D31) |
 | A photo giving away where or when it was taken | Hidden file data is removed before upload; only photo files are public |
-| Nominatim learns which places we look up | Only the place, area and city are sent, with the app's name and the repo link (D103) |
+| Nominatim learns which places we look up | Only the place, area and city are sent, with the app's name and the repo link (D103). The area is also asked about by itself (D122) |
 | Claude sees the real names while finding them | Never stored in our database; the Claude Code session log on the laptop does hold them (D63) |
 | A pasted note containing instructions for Claude | The skill treats notes as data (tested on an invented note), and the quality gate checks every item |
 | Secrets or notes in the public repo | `.env`, notes, cleaned notes, answers and backups are git-ignored; CI scans for secrets |

@@ -20,6 +20,7 @@ from musttry.decide import (
     choose_spot,
     find_candidate,
     flag_recheck,
+    metres_between,
     parse_pin,
     reject,
     similar_spots,
@@ -29,7 +30,16 @@ from musttry.errors import MusttryError, safe_message
 from musttry.gate import make_candidates, rejected_counts, superseded_count, waiting_candidates
 from musttry.ingest import Note, draft_file, read_note, save_note, write_draft
 from musttry.load import Answer, read_answer, save_answer
-from musttry.locate import CREDIT, Suggestion, choose_pin, suggest_pins
+from musttry.locate import (
+    CREDIT,
+    SearchFailed,
+    Suggestion,
+    choose_pin,
+    compare_with_areas,
+    find_areas,
+    may_be_cut_short,
+    suggest_pins,
+)
 from musttry.people import parse_people
 from musttry.replay import (
     Difference,
@@ -54,7 +64,6 @@ from musttry.spots import (
     close_spot,
     find_spot,
     live_spots,
-    metres_between,
     move_pin,
     set_labels,
 )
@@ -361,7 +370,7 @@ def _confirm_answer(answer: Answer, replaced: list[tuple[str, int]]) -> None:
 
 
 def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
-    suggestions = _suggest(conn, args.candidate) if args.pin is None else []
+    suggestions, areas = _suggest(conn, args.candidate) if args.pin is None else ([], None)
     with logged_run(conn, "review") as (run_id, counts):
         pin = None if args.pin is None else parse_pin(args.pin)
         added = [" ".join(dish.split()) for dish in args.dish]
@@ -382,6 +391,7 @@ def _review(conn: psycopg.Connection, args: argparse.Namespace) -> None:
             if pin is None:
                 pin = _choose_pin(suggestions)
             print(f"Check the pin: {pin.map_link}")
+            _show_areas(conn, candidate.area, pin, areas)
             spot = _choose_spot(similar_spots(conn, candidate.place, pin))
             if spot is None:
                 _ask("Put it live as a new Spot? This can't be undone. [y/N] ")
@@ -445,24 +455,68 @@ def _confirm_match(candidate: Found, spot: SimilarSpot) -> None:
     _ask(f"Add this to {_one_line(spot.name)}? This can't be undone. [y/N] ")
 
 
-def _suggest(conn: psycopg.Connection, typed_id: str) -> list[Suggestion]:
-    """Search in a run of its own, so the answer is kept even if the owner then says no."""
+def _show_areas(
+    conn: psycopg.Connection, area: str | None, pin: Pin, found: list[Suggestion] | None
+) -> None:
+    """Warn about a pin that may be in the wrong place. The owner decides."""
+    if area is None:
+        print("The note gives no area to compare the pin with.")
+        return
+    name = _one_line(area)
+    if found is None:
+        print(f"The pin wasn't compared with {name}, because the area wasn't looked up.")
+        return
+    if not found:
+        print(f"The pin wasn't compared with {name}: OpenStreetMap has no area with that name.")
+        return
+    places = compare_with_areas(conn, pin, found)
+    if len(places) > 1:
+        print(f"CAREFUL: {len(places)} places match {name}. Is the pin at the right one?")
+    elif not places[0].has_the_pin:
+        print(f"CAREFUL: the pin is far from {name}.")
+    for place in places:
+        here = " <- your pin" if place.has_the_pin else ""
+        print(f"  {place.metres / 1000:.1f} km from {_one_line(place.display_name)}{here}")
+    if may_be_cut_short(found):
+        print(f"  There may be more places that match {name}.")
+    print(CREDIT)
+
+
+def _suggest(
+    conn: psycopg.Connection, typed_id: str
+) -> tuple[list[Suggestion], list[Suggestion] | None]:
+    """Find pins for the place, and where its area is. None means the area wasn't looked up.
+
+    Each search is a run of its own, so its answer is kept even if the owner then says no.
+    """
     try:
         candidate = find_candidate(conn, typed_id)
     except MusttryError:  # the review looks again, says why and logs it
-        return []
+        return [], None
     if not candidate.waiting or candidate.clear_criticism:
-        return []
+        return [], None
+    suggestions: list[Suggestion] = []
     try:
         with logged_run(conn, "locate") as (run_id, counts):
             suggestions, sent = suggest_pins(conn, run_id, candidate.place, candidate.area)
             counts.update(requests=int(sent), suggestions=len(suggestions))
     except MusttryError as error:  # the owner can still enter a pin
         print(f"musttry: no suggestions: {safe_message(error)}", file=sys.stderr)
-        return []
-    if not suggestions:
-        print("The place search found nothing.")
-    return suggestions
+        if isinstance(error, SearchFailed):  # don't ask again right away
+            return [], None
+    else:
+        if not suggestions:
+            print("The place search found nothing.")
+    if candidate.area is None:
+        return suggestions, None
+    try:
+        with logged_run(conn, "locate") as (run_id, counts):
+            areas, sent = find_areas(conn, run_id, candidate.area)
+            counts.update(requests=int(sent), areas=len(areas))
+    except MusttryError as error:
+        print(f"musttry: no area check: {safe_message(error)}", file=sys.stderr)
+        return suggestions, None
+    return suggestions, areas
 
 
 def _choose_pin(suggestions: list[Suggestion]) -> Pin:

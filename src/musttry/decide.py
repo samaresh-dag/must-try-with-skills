@@ -86,6 +86,18 @@ class Pin:
         )
 
 
+def metres_between(conn: psycopg.Connection, one: Pin, other: Pin) -> float:
+    [metres] = conn.execute(
+        """
+        select extensions.st_distance(
+            extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography,
+            extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography)
+        """,
+        (one.longitude, one.latitude, other.longitude, other.latitude),
+    ).fetchone()
+    return metres
+
+
 def parse_pin(typed: str) -> Pin:
     try:
         latitude, longitude = map(float, typed.split(","))

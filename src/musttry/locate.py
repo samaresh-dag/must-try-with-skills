@@ -8,6 +8,7 @@ import json
 import os
 import time
 import unicodedata
+from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
@@ -16,7 +17,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, TypeAdapter
 
-from musttry.decide import Pin, parse_pin
+from musttry.decide import Pin, metres_between, parse_pin
 from musttry.errors import MusttryError
 from musttry.people import STAND_IN
 from musttry.settings import settings
@@ -27,6 +28,11 @@ LONGEST_QUESTION = 200  # characters; a longer one isn't just a name
 LARGEST_REPLY = 1_000_000  # bytes; 5 suggestions take about 3,000
 ONE_AT_A_TIME = 7_011  # the lock's number; any fixed one will do
 UNREADABLE = "the place search gave a reply that can't be read"
+
+
+class SearchFailed(MusttryError):
+    """The service was asked, and gave no usable answer."""
+
 
 type Question = dict[str, str | int]
 
@@ -49,8 +55,22 @@ def suggest_pins(
 ) -> tuple[list[Suggestion], bool]:
     """Find pins for a place. Also says whether a request was sent, or the answer was saved."""
     config = settings("nominatim")
+    return _search(conn, run_id, config, _question(conn, config, [place, area]))
+
+
+def find_areas(conn: psycopg.Connection, run_id: UUID, area: str) -> tuple[list[Suggestion], bool]:
+    """Find where an area is. Several places may share its name."""
+    config = settings("nominatim")
+    question = _question(conn, config, [area])
+    # Areas and roads, but no shops: many of those are named after an area they aren't in.
+    question |= {"limit": settings("area_check")["results"], "layer": "address"}
+    return _search(conn, run_id, config, question)
+
+
+def _search(
+    conn: psycopg.Connection, run_id: UUID, config: dict, question: Question
+) -> tuple[list[Suggestion], bool]:
     service = (os.environ.get("MUSTTRY_NOMINATIM_URL") or config["url"]).rstrip("/")
-    question = _question(conn, config, place, area)
     # Searches take turns until the commit, so two terminals can't ask at once.
     conn.execute("select pg_advisory_xact_lock(%s)", (ONE_AT_A_TIME,))
     saved = conn.execute(
@@ -67,14 +87,14 @@ def suggest_pins(
             (service, Jsonb(question), Jsonb(answer), run_id),
         )
     except psycopg.DataError:  # Postgres can't hold some characters that JSON allows
-        raise MusttryError(UNREADABLE) from None
+        raise SearchFailed(UNREADABLE) from None
     return suggestions, True
 
 
-def _question(conn: psycopg.Connection, config: dict, place: str, area: str | None) -> Question:
+def _question(conn: psycopg.Connection, config: dict, names: list[str | None]) -> Question:
     """Only the place, its area and the city. A quote or a person must never be sent."""
     region = config["region"]
-    words = [_tidy(part) for part in (place, area, region.replace("_", " ")) if part]
+    words = [_tidy(part) for part in (*names, region.replace("_", " ")) if part]
     asked = ", ".join(words)
     if STAND_IN.search(asked):
         raise MusttryError("the place holds a person's stand-in, so it wasn't searched for")
@@ -113,12 +133,12 @@ def _ask_nominatim(service: str, config: dict, question: Question) -> tuple[list
     try:
         body = _fetch(f"{service}/search", config, question)
     except httpx.HTTPError, httpx.InvalidURL, UnicodeError:
-        raise MusttryError("the place search can't be reached") from None
+        raise SearchFailed("the place search can't be reached") from None
     try:
         answer = json.loads(body)
         return answer, SUGGESTIONS.validate_python(answer)
     except ValueError, RecursionError:  # not JSON, or not in the documented shape
-        raise MusttryError(UNREADABLE) from None
+        raise SearchFailed(UNREADABLE) from None
 
 
 def _fetch(url: str, config: dict, question: Question) -> bytes:
@@ -128,15 +148,56 @@ def _fetch(url: str, config: dict, question: Question) -> bytes:
     body = b""
     with httpx.stream("GET", url, params=question, headers=headers, timeout=seconds) as reply:
         if reply.status_code != httpx.codes.OK:
-            raise MusttryError(f"the place search refused, with HTTP status {reply.status_code}")
+            raise SearchFailed(f"the place search refused, with HTTP status {reply.status_code}")
         for part in reply.iter_bytes():
             body += part
             if len(body) > LARGEST_REPLY:
-                raise MusttryError(UNREADABLE)
+                raise SearchFailed(UNREADABLE)
             # httpx only limits each wait for data, so a trickle could go on for ever.
             if time.monotonic() > give_up_at:
-                raise MusttryError("the place search took too long")
+                raise SearchFailed("the place search took too long")
     return body
+
+
+@dataclass(frozen=True)
+class NamedArea:
+    """One place with the area's name, and how far the pin is from it."""
+
+    display_name: str
+    metres: float
+    has_the_pin: bool
+
+
+def compare_with_areas(
+    conn: psycopg.Connection, pin: Pin, found: list[Suggestion]
+) -> list[NamedArea]:
+    """The different places that share an area's name, the nearest to the pin first.
+
+    OpenStreetMap often has one area more than once: its centre, its border, or a road in pieces.
+    Results are one place if they are close, or linked by others that are, wherever the pin is.
+    """
+    limit = settings("area_check")["most_metres"]
+    places: list[list[Suggestion]] = []
+    for result in found:
+        linked = [
+            place
+            for place in places
+            if any(metres_between(conn, result.pin, other.pin) <= limit for other in place)
+        ]
+        places = [place for place in places if place not in linked]
+        places.append([other for place in linked for other in place] + [result])
+    nearest = sorted(
+        min((metres_between(conn, pin, r.pin), r.display_name) for r in place) for place in places
+    )
+    return [
+        NamedArea(name, metres, has_the_pin=position == 0 and metres <= limit)
+        for position, (metres, name) in enumerate(nearest)
+    ]
+
+
+def may_be_cut_short(found: list[Suggestion]) -> bool:
+    """Whether the service may know more places than it was allowed to list."""
+    return len(found) >= settings("area_check")["results"]
 
 
 def choose_pin(typed: str, suggestions: list[Suggestion]) -> Pin:

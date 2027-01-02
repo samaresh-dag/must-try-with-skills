@@ -66,6 +66,7 @@ Terms are in the [glossary](../GLOSSARY.md). `D24` and similar point to the [dec
 - [ ] Three unnamed claims in one source count as 1 Voucher; unnamed claims in two sources count as 2 (D35).
 - [ ] Every change to a Spot has a `spot_events` row with before and after.
 - [ ] Repeating a location search sends 0 new requests to Nominatim.
+- [ ] The owner is warned when a pin is far from the note's area, or when the area's name fits several places (D122).
 - [ ] A Spot can't have two opposite Labels, and one that was never set stays unknown.
 - [ ] Criticism of a live Spot is kept privately; Criticism of an unknown place is rejected.
 - [ ] A closed Spot leaves the live list, keeps its history and can't change.

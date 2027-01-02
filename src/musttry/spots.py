@@ -121,18 +121,6 @@ def set_labels(conn: psycopg.Connection, run_id: UUID, spot: Spot, labels: Label
     )
 
 
-def metres_between(conn: psycopg.Connection, one: Pin, other: Pin) -> float:
-    [metres] = conn.execute(
-        """
-        select extensions.st_distance(
-            extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography,
-            extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography)
-        """,
-        (one.longitude, one.latitude, other.longitude, other.latitude),
-    ).fetchone()
-    return metres
-
-
 def move_pin(conn: psycopg.Connection, run_id: UUID, spot: Spot, pin: Pin) -> bool:
     """Correct where a live Spot is. Returns False if its pin is already there.
 

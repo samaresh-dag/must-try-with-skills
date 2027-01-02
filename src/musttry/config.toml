@@ -21,3 +21,9 @@ timeout_seconds = 10
 [match]
 least_name_score = 0.5 # from 0 to 1, measured on invented names (D106)
 most_metres = 200 # between the two pins; a judgement, not measured
+
+# When `review` warns that a pin may be in the wrong place. Measured on 12 Bengaluru areas: results
+# for one area are up to 3 km apart, and two areas with one name are at least 7 km apart (D122).
+[area_check]
+most_metres = 3000
+results = 40 # the most Nominatim gives; a shorter list could leave out a namesake

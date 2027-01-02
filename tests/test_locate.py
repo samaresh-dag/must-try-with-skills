@@ -78,7 +78,7 @@ def test_a_search_that_finds_nothing_still_lets_the_owner_enter_a_pin(
     assert result.returncode == 0, result.stderr
     assert "found nothing" in result.stdout
     assert query(PINS) == [(12.9986, 77.7610)]
-    assert query("select answer from musttry.place_lookups") == [([],)]
+    assert query("select answer from musttry.place_lookups") == [([],), ([],)]  # place and area
 
 
 def test_an_unknown_candidate_is_not_searched_for(musttry, nominatim, query):
@@ -101,11 +101,11 @@ def test_repeating_a_search_sends_no_new_request(musttry, candidate, nominatim, 
     assert "nothing was saved" in first.stderr
     assert second.returncode == 0, second.stderr
     assert query(PINS) == [(12.9661, 77.7169)]
-    assert len(nominatim.requests) == 1
+    assert len(nominatim.requests) == len(nominatim.area_requests) == 1
     assert query(
         "select counts ->> 'requests' from musttry.pipeline_runs where command = 'locate'"
         " order by started_at"
-    ) == [("1",), ("0",)]
+    ) == [("1",), ("1",), ("0",), ("0",)]  # the place, then its area
 
 
 def test_finding_nothing_is_an_answer_too(musttry, candidate, nominatim):
@@ -243,6 +243,7 @@ def test_a_place_that_may_hold_more_than_a_name_is_not_sent(
     assert "no suggestions" in result.stderr
     assert query(PINS) == [(12.9986, 77.7610)]
     assert nominatim.requests == []
+    assert [r["asked"]["q"] for r in nominatim.area_requests] == ["brookefield, bengaluru"]
 
 
 def test_a_wrong_setting_still_lets_the_owner_enter_a_pin(musttry, candidate, query):
