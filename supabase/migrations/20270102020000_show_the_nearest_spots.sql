@@ -34,16 +34,19 @@ begin
             (select array_agg(d.dish order by d.dish) from musttry.spot_dishes d
                 where d.spot_id = n.spot_id),
             n.fame_label, n.value_label, n.price_inr, n.price_kind,
-            backing.vouchers, backing.source_types, backing.last_vouched_on
+            backing.vouchers, backing.source_types,
+            -- Every approved claim counts here. An edited post adds no second Vouch, but its date is
+            -- newer. Criticism is "flagged", so it is left out.
+            (select max(r.posted_on)
+                from musttry.candidates c
+                    join musttry.extractions e using (extraction_id)
+                    join musttry.raw_notes r using (raw_note_id)
+                where c.spot_id = n.spot_id and c.state = 'approved')
         from near n
             cross join lateral (
                 select count(distinct v.voucher_id) as vouchers,
-                    array_agg(distinct v.source_type order by v.source_type) as source_types,
-                    max(r.posted_on) as last_vouched_on
+                    array_agg(distinct v.source_type order by v.source_type) as source_types
                 from musttry.vouches v
-                    join musttry.candidates c using (candidate_id)
-                    join musttry.extractions e using (extraction_id)
-                    join musttry.raw_notes r using (raw_note_id)
                 where v.spot_id = n.spot_id
             ) as backing
         order by n.distance, n.spot_id;

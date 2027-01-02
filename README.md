@@ -109,7 +109,7 @@ npm run dev                # reads the hosted database
 npm test && npm run build
 ```
 
-It reads Spots through one database function, `nearest_spots`. To use another database, set `VITE_DATABASE_URL` and `VITE_PUBLISHABLE_KEY`. A push to `main` puts the page live on GitHub Pages once CI passes. Apply new migrations to the hosted database first.
+It reads Spots through one database function, `nearest_spots`. To use another database, set `VITE_API_URL` (such as `http://127.0.0.1:54321/rest/v1`) and `VITE_PUBLISHABLE_KEY`. Both end up in the public page, so never put a secret there. A push to `main` puts the page live on GitHub Pages once CI passes. Apply new migrations to the hosted database first.
 
 ## Agent skills
 

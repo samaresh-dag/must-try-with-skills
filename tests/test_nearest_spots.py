@@ -36,8 +36,14 @@ def nearest(database_url):
 
 @pytest.fixture
 def six_spots(claims, review):
-    approved_in = ["Biryani Ghar", "Asha Tiffins", "Udupi Corner", "Ravi's Dosa", "Hotel Kaveri"]
-    approved_in.append("Malli Mane")
+    approved_in = (
+        "Biryani Ghar",
+        "Asha Tiffins",
+        "Udupi Corner",
+        "Ravi's Dosa",
+        "Hotel Kaveri",
+        "Malli Mane",
+    )
     candidates = claims(*(claim(place=name) for name in approved_in))
     for name, candidate_id in zip(approved_in, candidates, strict=True):
         review(candidate_id, "{},{}".format(*PINS[name]))
@@ -121,6 +127,16 @@ def test_the_last_vouch_is_the_newest_known_date(claims, review, nearest, posted
 
     [spot] = nearest()
     assert (spot["last_vouched_on"], spot["vouchers"]) == (shown, 2)
+
+
+@pytest.mark.parametrize("first_date", ["2025-01-01", None])
+def test_an_edited_post_brings_its_newer_date(claims, review, nearest, first_date):
+    review(claims(claim(), posted_on=first_date)[0])
+    edited = claim(dishes=["Vada"], evidence="the vada is worth the walk too")
+    review(claims(edited, posted_on="2026-12-20")[0], answer="1\ny\n")
+
+    [spot] = nearest()
+    assert (spot["last_vouched_on"], spot["vouchers"]) == (date(2026, 12, 20), 1)
 
 
 def test_a_closed_spot_is_gone(musttry, live_spot, nearest):

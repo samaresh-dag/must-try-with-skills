@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+# One run at a time per branch, or an older push could finish last and put an older page live.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
 # Actions are pinned to a commit, because a tag can be moved to different code.
 jobs:
   test:

@@ -38,6 +38,18 @@ def test_a_visitor_can_touch_no_table(refused, query, role):
     )
     assert ("musttry", "raw_notes") in tables
     attempts = ("select * from {}", "insert into {} default values", "delete from {}")
+    # A right to one column, or to update, would not show up in those attempts.
+    granted = query(
+        "select n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = relnamespace"
+        " where n.nspname = any(%(schemas)s) and has_schema_privilege(%(role)s, n.oid, 'usage')"
+        " and case when c.relkind = 'S'"
+        " then has_sequence_privilege(%(role)s, c.oid, 'usage, select, update')"
+        " when c.relkind in ('r', 'p', 'v', 'm', 'f') then"
+        " has_any_column_privilege(%(role)s, c.oid, 'select, insert, update, references')"
+        " or has_table_privilege(%(role)s, c.oid, 'delete, truncate, trigger') end",
+        schemas=OUR_SCHEMAS,
+        role=role,
+    )
 
     allowed = [
         (*table, attempt)
@@ -45,7 +57,7 @@ def test_a_visitor_can_touch_no_table(refused, query, role):
         for attempt in attempts
         if not refused(role, sql.SQL(attempt).format(sql.Identifier(*table)))
     ]
-    assert allowed == []
+    assert (allowed, granted) == ([], [])
 
 
 @pytest.mark.parametrize(

@@ -49,8 +49,8 @@ async function show(): Promise<void> {
     again.hidden = start.shared;
   } catch (error) {
     console.error(error);
-    list.replaceChildren();
-    status.textContent = "The Spots couldn't be loaded.";
+    const earlier = list.childElementCount > 0;
+    status.textContent = `The Spots couldn't be loaded.${earlier ? " This is the earlier list." : ""}`;
     again.textContent = "Try again";
     again.hidden = false;
   }

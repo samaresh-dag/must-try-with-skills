@@ -1,4 +1,4 @@
-// Turns the facts about a Spot into the words on its card. Unknown is always said, never guessed.
+// Turns the facts about a Spot into the words on its card. What is unknown is never guessed.
 
 import type { Place, Spot } from "./spot.ts";
 
@@ -24,7 +24,7 @@ export function distance(metres: number): string {
 
 export function price(inr: Spot["price_inr"], kind: Spot["price_kind"]): string {
   if (inr === null) return "price unknown";
-  return `₹${grouped(inr)}${kind === null ? "" : PRICE_FOR[kind]}`;
+  return `₹${grouped(inr)}${kind === null ? " (for what: unknown)" : PRICE_FOR[kind]}`;
 }
 
 export function labels(fame: Spot["fame_label"], value: Spot["value_label"]): string {

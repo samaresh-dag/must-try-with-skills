@@ -18,7 +18,7 @@ test("a price says what it is for, and an unknown one is never 0", () => {
   assert.equal(price(60, "dish"), "₹60 a dish");
   assert.equal(price(1200, "for_two"), "₹1,200 for two");
   assert.equal(price(300, "per_person"), "₹300 per person");
-  assert.equal(price(60, null), "₹60");
+  assert.equal(price(60, null), "₹60 (for what: unknown)");
   assert.equal(price(null, null), "price unknown");
 });
 

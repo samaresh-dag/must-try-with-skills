@@ -9,13 +9,17 @@ export function startingPoint(
   patience = 10_000,
 ): Promise<Start> {
   return new Promise((resolve) => {
-    const fallBack = () => resolve({ ...WHITEFIELD, shared: false });
-    if (!location) return fallBack();
+    const settle = (start: Start) => {
+      clearTimeout(timer);
+      resolve(start);
+    };
+    const fallBack = () => settle({ ...WHITEFIELD, shared: false });
     // The browser's own timeout doesn't start until the visitor has answered its question.
-    setTimeout(fallBack, patience);
+    const timer = setTimeout(fallBack, patience);
+    if (!location) return fallBack();
     location.getCurrentPosition(
       ({ coords }) =>
-        resolve({ latitude: coords.latitude, longitude: coords.longitude, shared: true }),
+        settle({ latitude: coords.latitude, longitude: coords.longitude, shared: true }),
       fallBack,
       { maximumAge: 60_000 },
     );

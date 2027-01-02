@@ -90,9 +90,9 @@ def database_url(template_database):
 def query(database_url):
     """Read what was really saved, on a separate connection."""
 
-    def run(statement: str, *params):
+    def run(statement: str, *params, **named):
         with psycopg.connect(database_url) as conn:
-            return conn.execute(statement, params).fetchall()
+            return conn.execute(statement, named or params).fetchall()
 
     return run
 

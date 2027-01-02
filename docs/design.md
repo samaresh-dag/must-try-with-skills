@@ -132,6 +132,7 @@ When the newer version finds a claim the owner already decided (D91):
 | Missing | Stored | Shown |
 |---|---|---|
 | Price | NULL | "price unknown" |
+| What the price is for | NULL | "₹60 (for what: unknown)" |
 | Landmark | NULL | To the owner: "unknown". The public card leaves landmarks out (D123) |
 | Both Labels | NULL | "Label unknown". If one is known, only that one is shown |
 | Date of the last Vouch | NULL | "date of last Vouch unknown", never today's date (D125) |
